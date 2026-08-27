@@ -1,0 +1,6 @@
+qiskit
+lark
+matplotlib
+pandas
+python-dotenv
+openai

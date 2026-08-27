@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.local
+*.env
+.ipynb_checkpoints/
+results/*.csv
+results/*.json
+results/*.png
+.DS_Store
+Thumbs.db
+
+# Editor/IDE
+.vscode/
+.idea/
+
+# AI coding tool configs
+.claude/
+.antigravity/
+.codex/
+.aider*
