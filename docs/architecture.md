@@ -21,7 +21,8 @@ coding tool working on this repo should read this file first before writing code
 
 ## Key Design Decision: Parsing
 
-**Do NOT hand-roll a lexer/parser for OpenQASM.** Qiskit already parses OpenQASM
+**Decided (team-confirmed): Do NOT hand-roll a lexer/parser for OpenQASM.**
+`lark` has been removed from `requirements.txt` accordingly. Qiskit already parses OpenQASM
 2.0/3.0 natively (`qiskit.qasm2.load()` / `qiskit.qasm3.load()`), and a 
 `qiskit.QuantumCircuit` object serves directly as our Quantum IR. The `lexer/`,
 `parser/`, and `ir/` folders exist in the repo for architectural clarity (and to
@@ -130,7 +131,7 @@ Metrics (`evaluation/metrics.py` — currently only gate_count and depth,
       CNOT count, gate-type histogram, parallelism/adjacency info)
 - [ ] Full metrics (only gate_count/depth so far — needs two-qubit count, 
       runtime, explanation consistency scoring)
-- [ ] Lexer/parser — decided NOT to hand-roll; use Qiskit's native QASM loader
+- [x] Lexer/parser decision — confirmed with team NOT to hand-roll; use Qiskit's native QASM loader (`lark` removed from `requirements.txt`)
 - [ ] Test suite (`tests/` is empty)
 - [ ] Experiment scripts (`experiments/` is empty)
 
