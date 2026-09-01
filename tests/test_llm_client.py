@@ -42,12 +42,16 @@ class MockOpenAIClient:
     def __init__(self, side_effects):
         self.side_effects = list(side_effects)
         self.call_count = 0
+        self.last_kwargs = {}
+        self.all_kwargs = []
         self.chat = MagicMock()
         self.chat.completions = MagicMock()
         self.chat.completions.create = self._create
 
     def _create(self, *args, **kwargs):
         self.call_count += 1
+        self.last_kwargs = dict(kwargs)
+        self.all_kwargs.append(dict(kwargs))
         if not self.side_effects:
             raise RuntimeError("No more side effects configured in mock client.")
         effect = self.side_effects.pop(0)
@@ -214,6 +218,41 @@ class TestLLMClient(unittest.TestCase):
         self.assertEqual(client.model, "gpt-4o")
         self.assertEqual(client.temperature, 0.0)
         self.assertEqual(client.api_key, "test-key")
+
+    # ---------------------------------------------------------
+    # Test 10: Temperature propagation end-to-end
+    # ---------------------------------------------------------
+    def test_select_passes_propagates_custom_temperature(self):
+        """select_passes with temperature=0.7 passes 0.7 directly to OpenAI completions.create."""
+        valid_json = json.dumps({
+            "sequence": ["P1"],
+            "reasoning": {"P1": "Redundant pass removal."},
+        })
+        mock_client = MockOpenAIClient([valid_json])
+
+        result = select_passes(
+            self.features,
+            client=mock_client,
+            temperature=0.7,
+        )
+
+        self.assertEqual(result["sequence"], ["P1"])
+        self.assertEqual(mock_client.call_count, 1)
+        self.assertEqual(mock_client.last_kwargs.get("temperature"), 0.7)
+
+    def test_select_passes_defaults_temperature_to_zero(self):
+        """select_passes without explicit temperature defaults to 0.0 in OpenAI create."""
+        valid_json = json.dumps({
+            "sequence": ["P1"],
+            "reasoning": {"P1": "Redundant pass removal."},
+        })
+        mock_client = MockOpenAIClient([valid_json])
+
+        result = select_passes(self.features, client=mock_client)
+
+        self.assertEqual(result["sequence"], ["P1"])
+        self.assertEqual(mock_client.call_count, 1)
+        self.assertEqual(mock_client.last_kwargs.get("temperature"), 0.0)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,14 @@
+FILE: parser/__init__.py
+PURPOSE: Package initialization for parser module.
+
+DEPENDENCIES:
+- Internal: none
+- External: none
+
+EXPORTS:
+  - Empty package initializer.
+
+STATUS: obsolete / superseded — per architectural decision (docs/architecture.md),
+Qiskit's native QASM parser is used directly rather than hand-rolling a custom parser.
+
+NOTES: Retained for namespace organization without hand-rolled parser overhead.

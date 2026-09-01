@@ -1,0 +1,22 @@
+FILE: tests/test_llm_prompt.py
+PURPOSE: Unit test suite for feature-aware LLM prompt construction (llm/prompt.py).
+
+WHAT IS TESTED:
+- Basic structural features formatting (qubits, gate_count, circuit_depth).
+- Pass catalogue completeness (P1-P6 keys and descriptions present in prompt).
+- Strict JSON schema instructions formatting ({"sequence": [...], "reasoning": {...}}).
+- Safety and constraint rules formatting (anti-hallucination, no unlisted passes, no circuit rewrites).
+- Rich Phase 2 features and compiler evidence guidelines formatting (two_qubit_gate_count, cnot_count, gate_type_histogram, adjacent_inverse_pair_count, consecutive_rotation_count, parallelism_ratio, and evidence for P2, P3, P5).
+- System prompt persona and content integrity.
+
+DEPENDENCIES:
+- Internal: llm/prompt.py (PASS_CATALOGUE, SYSTEM_PROMPT, build_prompt)
+- External: unittest
+
+EXECUTION:
+- pytest tests/test_llm_prompt.py -v
+- python -m unittest tests/test_llm_prompt.py
+
+STATUS: done — all 6 test cases passing.
+
+NOTES: Verifies semantic prompt structure without brittle full-string pinning.

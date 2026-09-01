@@ -1,0 +1,13 @@
+FILE: experiments/__init__.py
+PURPOSE: Package initialization for experiment runner modules.
+
+DEPENDENCIES:
+- Internal: experiments/determinism.py
+- External: none
+
+EXPORTS:
+  - Empty package initializer.
+
+STATUS: done — created as part of Phase 2 M2 deliverables.
+
+NOTES: Contains experiment runners such as determinism evaluation.

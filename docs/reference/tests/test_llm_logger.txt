@@ -1,0 +1,23 @@
+FILE: tests/test_llm_logger.py
+PURPOSE: Unit test suite for structured LLM interaction logger (llm/logger.py).
+
+WHAT IS TESTED:
+- Single-line JSON record writing with all metadata fields (timestamp, model, circuit_id, prompt, raw_response, parsed_output, validation_status, retry_used, fallback_used).
+- Append-only behavior over multiple sequential queries.
+- Correct recording of retry attempts and status metadata.
+- Correct recording of fallback events and error messages.
+- Non-fatal logging behavior: write/disk permissions failure logs a warning and returns False without crashing the caller.
+- Convenience functional wrapper log_llm_interaction behavior.
+- Absence of API keys or sensitive authorization headers in log outputs.
+
+DEPENDENCIES:
+- Internal: llm/logger.py (LLMLogger, log_llm_interaction)
+- External: unittest, unittest.mock, json, os, tempfile
+
+EXECUTION:
+- pytest tests/test_llm_logger.py -v
+- python -m unittest tests/test_llm_logger.py
+
+STATUS: done — all 5 test cases passing.
+
+NOTES: Uses temporary directories for isolated filesystem test runs.

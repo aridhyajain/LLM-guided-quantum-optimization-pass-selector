@@ -1,0 +1,14 @@
+FILE: ir/__init__.py
+PURPOSE: Package initialization for intermediate representation (IR) module.
+
+DEPENDENCIES:
+- Internal: none
+- External: none
+
+EXPORTS:
+  - Empty package initializer.
+
+STATUS: obsolete / superseded — per architectural decision (docs/architecture.md),
+Qiskit's QuantumCircuit serves directly as the quantum IR rather than a hand-rolled AST.
+
+NOTES: Retained for module namespace structure without hand-rolled AST overhead.

@@ -235,6 +235,7 @@ def select_passes(
     api_key: Optional[str] = None,
     circuit_id: Optional[str] = None,
     log_path: Optional[str] = None,
+    temperature: float = DEFAULT_TEMPERATURE,
 ) -> Dict[str, Any]:
     """Convenience functional interface to select optimization passes.
 
@@ -252,6 +253,8 @@ def select_passes(
         Optional circuit identifier for logging.
     log_path : Optional[str]
         Optional custom log file path.
+    temperature : float
+        Sampling temperature (defaults to DEFAULT_TEMPERATURE = 0.0).
 
     Returns
     -------
@@ -259,6 +262,10 @@ def select_passes(
         Structured pass selection dictionary with 'sequence' and 'reasoning'.
     """
     llm_client = LLMClient(
-        api_key=api_key, model=model, client=client, log_path=log_path
+        api_key=api_key,
+        model=model,
+        temperature=temperature,
+        client=client,
+        log_path=log_path,
     )
     return llm_client.select_passes(features, circuit_id=circuit_id)

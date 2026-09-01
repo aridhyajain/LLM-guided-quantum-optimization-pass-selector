@@ -1,0 +1,23 @@
+FILE: tests/test_determinism.py
+PURPOSE: Unit test suite for empirical determinism evaluation and metrics (experiments/determinism.py).
+
+WHAT IS TESTED:
+- Determinism metrics calculation on empty sequences (safe zero handling).
+- Determinism metrics on 100% identical sequence distributions (exact_match_rate == 1.0).
+- Determinism metrics on divergent sequence distributions (correct count of unique sequences and match rates).
+- Mock-driven execution of run_determinism_experiment with offline result JSON saving.
+- End-to-end temperature propagation: proves configured temperature (e.g. 0.5) is passed to LLM client API calls.
+
+DEPENDENCIES:
+- Internal:
+    - experiments/determinism.py (calculate_determinism_metrics, run_determinism_experiment)
+    - tests/test_llm_client.py (MockOpenAIClient)
+- External: unittest, json, os, tempfile (standard library)
+
+EXECUTION:
+- pytest tests/test_determinism.py -v
+- python -m unittest tests/test_determinism.py
+
+STATUS: done — all 5 test cases passing offline without network access or live API keys.
+
+NOTES: Fully offline test suite using mock completions.

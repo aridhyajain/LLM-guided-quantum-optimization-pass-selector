@@ -1,0 +1,13 @@
+FILE: optimizer/__init__.py
+PURPOSE: Package initialization for optimizer module.
+
+DEPENDENCIES:
+- Internal: optimizer/pass_manager.py
+- External: none
+
+EXPORTS:
+  - Empty package initializer.
+
+STATUS: skeleton — owned by M1 (Quantum & Passes).
+
+NOTES: Connects pass manager to individual passes.

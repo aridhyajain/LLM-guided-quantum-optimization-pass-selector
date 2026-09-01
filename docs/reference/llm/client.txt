@@ -44,9 +44,17 @@ FUNCTIONS:
     - Input: `reason` — str explanation of why fallback was triggered
     - Output: dict with sequence, reasoning, source="baseline_fallback", and fallback_reason
 
-  select_passes(features: dict, client=None, model=None, api_key=None, circuit_id=None, log_path=None) -> dict
+  select_passes(features: dict, client=None, model=None, api_key=None,
+                circuit_id=None, log_path=None, temperature=DEFAULT_TEMPERATURE) -> dict
     - Top-level convenience function for selecting optimization passes.
-    - Input: `features` — circuit feature dict
+    - Input:
+        - `features`: circuit feature dict
+        - `client`: optional custom OpenAI client instance
+        - `model`: optional model name override
+        - `api_key`: optional API key override
+        - `circuit_id`: optional circuit identifier for logging
+        - `log_path`: optional custom log file path
+        - `temperature`: sampling temperature (defaults to DEFAULT_TEMPERATURE = 0.0)
     - Output: structured pass selection dict
     - Side effects: invokes OpenAI API (or mock client if provided) and logs interaction
     - Errors: catches API / JSON / validation errors and recovers gracefully via fallback
@@ -68,7 +76,7 @@ USED BY:
 - evaluation / benchmarking (M3)
 
 STATUS: done — OpenAI client integration, single retry, structured JSON enforcement,
-interaction logging, deterministic fallback, and mockable interface implemented and tested.
+temperature propagation, interaction logging, deterministic fallback, and mockable interface implemented and tested.
 
 NOTES: Never hardcode API keys in source or test code. The client accepts an optional
 custom/mock client for unit testing without live API keys or network access.

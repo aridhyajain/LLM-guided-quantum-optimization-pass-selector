@@ -104,6 +104,7 @@ def run_determinism_experiment(
             features=features,
             client=client,
             model=model,
+            temperature=temperature,
             circuit_id=f"{circuit_id}_run_{i}",
         )
         seq = result.get("sequence", [])

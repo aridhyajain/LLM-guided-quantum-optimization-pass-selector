@@ -1,0 +1,15 @@
+FILE: lexer/__init__.py
+PURPOSE: Package initialization for lexer module.
+
+DEPENDENCIES:
+- Internal: none
+- External: none
+
+EXPORTS:
+  - Empty package initializer.
+
+STATUS: obsolete / superseded — per architectural decision (docs/architecture.md),
+Qiskit's native QASM parser (qiskit.qasm2 / QuantumCircuit.from_qasm_file) is used
+directly instead of a custom hand-rolled lexer.
+
+NOTES: Retained for module namespace structure without custom lexer overhead.

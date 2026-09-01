@@ -98,6 +98,29 @@ class TestDeterminismExperiment(unittest.TestCase):
         self.assertIn("saved_to", result)
         self.assertTrue(os.path.exists(result["saved_to"]))
 
+    def test_determinism_experiment_propagates_temperature_to_api(self):
+        """run_determinism_experiment with temperature=0.5 passes 0.5 to LLM API call."""
+        resp = json.dumps({
+            "sequence": ["P2", "P3"],
+            "reasoning": {"P2": "r2", "P3": "r3"},
+        })
+        mock_responses = [resp, resp, resp]
+        mock_client = MockOpenAIClient(mock_responses)
+
+        result = run_determinism_experiment(
+            features=self.features,
+            n_runs=3,
+            client=mock_client,
+            temperature=0.5,
+            circuit_id="temp_test",
+            save_results=False,
+        )
+
+        self.assertEqual(result["temperature"], 0.5)
+        self.assertEqual(mock_client.call_count, 3)
+        for kwargs in mock_client.all_kwargs:
+            self.assertEqual(kwargs.get("temperature"), 0.5)
+
 
 if __name__ == "__main__":
     unittest.main()

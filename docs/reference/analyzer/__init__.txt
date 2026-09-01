@@ -1,0 +1,13 @@
+FILE: analyzer/__init__.py
+PURPOSE: Package initialization for circuit analyzer module.
+
+DEPENDENCIES:
+- Internal: analyzer/feature_extractor.py
+- External: none
+
+EXPORTS:
+  - extract_features: Main function for extracting quantum circuit metrics.
+
+STATUS: done
+
+NOTES: Part of M2 Phase 2 deliverables.

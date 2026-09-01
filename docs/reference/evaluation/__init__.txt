@@ -1,0 +1,13 @@
+FILE: evaluation/__init__.py
+PURPOSE: Package initialization for evaluation and benchmarking module.
+
+DEPENDENCIES:
+- Internal: none
+- External: none
+
+EXPORTS:
+  - Empty package initializer.
+
+STATUS: skeleton — owned by M3 (Research & Evaluation).
+
+NOTES: Reserved for M3 benchmark collection and evaluation metrics.
