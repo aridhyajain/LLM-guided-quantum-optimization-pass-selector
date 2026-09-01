@@ -1,6 +1,7 @@
 """Unit tests for LLM response validation (llm/validator.py)."""
 
 import unittest
+from llm.prompt import PASS_CATALOGUE
 from llm.validator import (
     VALID_PASSES,
     extract_json_text,
@@ -126,7 +127,37 @@ class TestLLMValidator(unittest.TestCase):
         self.assertIn("'reasoning' field must be an object/dict", msg)
 
     # ---------------------------------------------------------
-    # Test 7: Duplicate passes in sequence
+    # Test 7: Extra reasoning key (Fix #1)
+    # ---------------------------------------------------------
+    def test_extra_reasoning_key_rejected(self):
+        """Test 7: Extra reasoning keys for unselected passes are rejected."""
+        payload = {
+            "sequence": ["P2"],
+            "reasoning": {
+                "P2": "Inverse pairs are present.",
+                "P3": "Extra explanation for unselected pass P3.",
+            },
+        }
+        is_valid, msg = validate_response(payload)
+        self.assertFalse(is_valid)
+        self.assertIn("Extra reasoning entry for unselected pass(es)", msg)
+        self.assertIn("Reasoning keys must exactly match", msg)
+
+        # Multiple extra keys
+        payload_multiple_extra = {
+            "sequence": ["P1"],
+            "reasoning": {
+                "P1": "Redundant gates.",
+                "P2": "Extra 1.",
+                "P3": "Extra 2.",
+            },
+        }
+        is_valid, msg = validate_response(payload_multiple_extra)
+        self.assertFalse(is_valid)
+        self.assertIn("Extra reasoning entry", msg)
+
+    # ---------------------------------------------------------
+    # Test 8: Duplicate passes in sequence
     # ---------------------------------------------------------
     def test_duplicate_passes_rejected(self):
         """Duplicate passes in sequence (e.g. ['P1', 'P1']) are rejected."""
@@ -141,7 +172,7 @@ class TestLLMValidator(unittest.TestCase):
         self.assertIn("Duplicate pass(es)", msg)
 
     # ---------------------------------------------------------
-    # Test 8: Non-dict top-level structures
+    # Test 9: Non-dict top-level structures
     # ---------------------------------------------------------
     def test_non_dict_top_level_rejected(self):
         """Non-dict top-level outputs (None, str, list, int) are rejected."""
@@ -150,7 +181,7 @@ class TestLLMValidator(unittest.TestCase):
             self.assertFalse(is_valid)
 
     # ---------------------------------------------------------
-    # Test 9: Empty top-level dict
+    # Test 10: Empty top-level dict
     # ---------------------------------------------------------
     def test_empty_top_level_dict_rejected(self):
         """Empty top-level dict {} is rejected."""
@@ -159,7 +190,7 @@ class TestLLMValidator(unittest.TestCase):
         self.assertIn("empty", msg)
 
     # ---------------------------------------------------------
-    # Test 10: Empty or whitespace reasoning
+    # Test 11: Empty or whitespace reasoning
     # ---------------------------------------------------------
     def test_empty_reasoning_string_rejected(self):
         """Empty string or whitespace-only reasoning is rejected."""
@@ -172,7 +203,7 @@ class TestLLMValidator(unittest.TestCase):
         self.assertIn("must not be empty", msg)
 
     # ---------------------------------------------------------
-    # Test 11: Markdown JSON code block parsing
+    # Test 12: Markdown JSON code block parsing
     # ---------------------------------------------------------
     def test_markdown_wrapped_json_parsed_and_validated(self):
         """JSON wrapped in markdown ```json ... ``` is parsed and validated cleanly."""
@@ -190,7 +221,7 @@ class TestLLMValidator(unittest.TestCase):
         self.assertEqual(parsed["sequence"], ["P2"])
 
     # ---------------------------------------------------------
-    # Test 12: Malformed JSON string
+    # Test 13: Malformed JSON string
     # ---------------------------------------------------------
     def test_malformed_json_string_rejected(self):
         """Raw non-JSON string is safely rejected without crashing."""
@@ -201,7 +232,7 @@ class TestLLMValidator(unittest.TestCase):
         self.assertIn("Malformed JSON", msg)
 
     # ---------------------------------------------------------
-    # Test 13: Non-string element inside sequence list
+    # Test 14: Non-string element inside sequence list
     # ---------------------------------------------------------
     def test_sequence_elements_must_be_strings(self):
         """List with non-string elements is rejected."""
@@ -212,6 +243,14 @@ class TestLLMValidator(unittest.TestCase):
         is_valid, msg = validate_response(payload)
         self.assertFalse(is_valid)
         self.assertIn("Sequence elements must be strings", msg)
+
+    # ---------------------------------------------------------
+    # Test 15: VALID_PASSES consistency
+    # ---------------------------------------------------------
+    def test_valid_passes_matches_pass_catalogue(self):
+        """VALID_PASSES matches PASS_CATALOGUE keys exactly."""
+        self.assertEqual(VALID_PASSES, set(PASS_CATALOGUE.keys()))
+        self.assertEqual(VALID_PASSES, {"P1", "P2", "P3", "P4", "P5", "P6"})
 
 
 if __name__ == "__main__":

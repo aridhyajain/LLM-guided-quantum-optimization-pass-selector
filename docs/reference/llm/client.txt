@@ -61,7 +61,7 @@ FALLBACK BEHAVIOR:
 - Deterministic fallback sequence: ["P1", "P2", "P3", "P4", "P5", "P6"] with baseline reasoning.
 
 USED BY:
-- main.py (live end-to-end pipeline)
+- Intended to be called by the main end-to-end pipeline (main.py when wired in Phase 1)
 - evaluation / experiments (Phase 1/2 M3 benchmarking)
 
 STATUS: done — OpenAI client integration, single retry, structured JSON enforcement,

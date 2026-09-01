@@ -88,14 +88,9 @@ Expected output format (JSON, to make validation easy):
 }
 ```
 
-**Validator** (`llm/validator.py`): Currently checks that returned pass IDs are
-non-empty and belong to the known `VALID_PASSES` set. To extend: also validate
-that `reasoning` keys match `sequence` entries, and reject/retry on malformed 
-JSON before ever reaching the pass manager.
+**Validator** (`llm/validator.py`): Validates that returned pass sequences are non-empty lists of unique valid pass IDs belonging to `VALID_PASSES`, that `reasoning` keys exactly match the selected `sequence` entries, and defensively parses/rejects malformed JSON before execution.
 
-**Not yet implemented:** the actual API call to an LLM provider. `prompt.py` 
-only builds the prompt string — something needs to send it to an LLM API 
-(e.g., Anthropic or OpenAI SDK) and parse the structured JSON response.
+**LLM Client** (`llm/client.py`): Connects to OpenAI API using structured JSON output (`response_format={"type": "json_object"}`), temperature 0, secure `.env` key loading, single-attempt retry on failure, and deterministic baseline fallback (`["P1", "P2", "P3", "P4", "P5", "P6"]`).
 
 ---
 
@@ -132,7 +127,7 @@ Metrics (`evaluation/metrics.py` — currently only gate_count and depth,
 - [ ] Full metrics (only gate_count/depth so far — needs two-qubit count, 
       runtime, explanation consistency scoring)
 - [x] Lexer/parser decision — confirmed with team NOT to hand-roll; use Qiskit's native QASM loader (`lark` removed from `requirements.txt`)
-- [ ] Test suite (`tests/` is empty)
+- [x] LLM unit test suite (`tests/test_llm_*.py`)
 - [ ] Experiment scripts (`experiments/` is empty)
 
 ---

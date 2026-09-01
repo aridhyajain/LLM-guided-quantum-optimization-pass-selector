@@ -4,7 +4,9 @@ import json
 import re
 from typing import Any, Optional, Tuple
 
-VALID_PASSES = {"P1", "P2", "P3", "P4", "P5", "P6"}
+from llm.prompt import PASS_CATALOGUE
+
+VALID_PASSES = set(PASS_CATALOGUE.keys())
 
 
 def validate_sequence(sequence: Any) -> Tuple[bool, str]:
@@ -45,6 +47,13 @@ def validate_sequence(sequence: Any) -> Tuple[bool, str]:
 def validate_response(response: Any) -> Tuple[bool, str]:
     """Validate top-level structure, sequence, and reasoning in a parsed LLM response.
 
+    Ensures that:
+    1. Top-level response is a non-empty dictionary.
+    2. Required 'sequence' and 'reasoning' fields are present.
+    3. 'sequence' is a valid list of unique pass IDs in VALID_PASSES.
+    4. 'reasoning' keys EXACTLY match the selected passes in 'sequence' (no missing, no extra).
+    5. Each reasoning value is a non-empty string.
+
     Parameters
     ----------
     response : Any
@@ -79,10 +88,24 @@ def validate_response(response: Any) -> Tuple[bool, str]:
         return False, f"'reasoning' field must be an object/dict, got {type(reasoning).__name__}."
 
     sequence = response["sequence"]
+    seq_set = set(sequence)
+
+    # Check for missing reasoning entries for selected passes
     for pass_id in sequence:
         if pass_id not in reasoning:
             return False, f"Missing reasoning entry for selected pass '{pass_id}'."
 
+    # Check for extra reasoning entries for passes not in sequence
+    extra_keys = [k for k in reasoning.keys() if k not in seq_set]
+    if extra_keys:
+        return (
+            False,
+            f"Extra reasoning entry for unselected pass(es): {extra_keys}. "
+            f"Reasoning keys must exactly match the selected pass sequence.",
+        )
+
+    # Check that each reasoning value is a valid non-empty string
+    for pass_id in sequence:
         reason_val = reasoning[pass_id]
         if not isinstance(reason_val, str):
             return (
