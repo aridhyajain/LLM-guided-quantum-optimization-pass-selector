@@ -1,71 +1,71 @@
 {
   "metadata": {
-    "timestamp": "2026-09-01T14:44:50.748190+00:00",
+    "timestamp": "2026-09-01T15:16:43.781834+00:00",
     "source_file": "results\\llm_transcripts.jsonl",
-    "total_records_analyzed": 265,
+    "total_records_analyzed": 365,
     "malformed_records_skipped": 0,
     "status": "COMPLETE"
   },
   "transcript_analysis": {
     "metadata": {
-      "timestamp": "2026-09-01T14:44:50.747415+00:00",
-      "total_records_analyzed": 265,
+      "timestamp": "2026-09-01T15:16:43.781834+00:00",
+      "total_records_analyzed": 365,
       "malformed_records_skipped": 0,
       "status": "COMPLETE",
       "source_file": "results\\llm_transcripts.jsonl"
     },
     "summary": {
-      "total_attempts": 265,
-      "total_requests": 191,
-      "api_exception_count": 88,
-      "api_exception_rate": 0.3321,
-      "structurally_valid_attempts": 144,
-      "structurally_invalid_attempts": 33,
-      "validator_caught_attempts": 33,
+      "total_attempts": 365,
+      "total_requests": 259,
+      "api_exception_count": 120,
+      "api_exception_rate": 0.3288,
+      "structurally_valid_attempts": 200,
+      "structurally_invalid_attempts": 45,
+      "validator_caught_attempts": 45,
       "validator_misses": 0,
       "validator_rejection_rate_on_observed_structural_failures": 1.0,
-      "overall_rejection_rate": 0.4566,
-      "retry_triggering_requests": 96,
-      "retry_recovered_requests": 30,
-      "retry_recovery_rate": 0.3125,
-      "unrecovered_fallback_requests": 33,
-      "fallback_rate": 0.1728
+      "overall_rejection_rate": 0.4521,
+      "retry_triggering_requests": 128,
+      "retry_recovered_requests": 38,
+      "retry_recovery_rate": 0.2969,
+      "unrecovered_fallback_requests": 45,
+      "fallback_rate": 0.1737
     },
     "failure_counts": {
-      "VALID": 122,
-      "API_EXCEPTION": 88,
-      "SEMANTICALLY_SUSPICIOUS_REASONING": 22,
-      "UNKNOWN_PASS_ID": 11,
-      "EMPTY_SEQUENCE": 11,
-      "INVALID_JSON": 11
+      "VALID": 170,
+      "API_EXCEPTION": 120,
+      "SEMANTICALLY_SUSPICIOUS_REASONING": 30,
+      "UNKNOWN_PASS_ID": 15,
+      "EMPTY_SEQUENCE": 15,
+      "INVALID_JSON": 15
     },
     "semantic_analysis": {
-      "total_claims_checked": 197,
+      "total_claims_checked": 273,
       "claims_supported": 0,
-      "claims_suspicious": 33,
-      "claims_not_checkable": 164,
+      "claims_suspicious": 45,
+      "claims_not_checkable": 228,
       "semantic_suspicion_rate": 1.0
     },
     "circuit_breakdown": {
       "test_circ_run_1": {
-        "VALID": 11,
-        "total_attempts": 11
+        "VALID": 15,
+        "total_attempts": 15
       },
       "test_circ_run_2": {
-        "VALID": 11,
-        "total_attempts": 11
+        "VALID": 15,
+        "total_attempts": 15
       },
       "test_circ_run_3": {
-        "VALID": 11,
-        "total_attempts": 11
+        "VALID": 15,
+        "total_attempts": 15
       },
       "test_circ_run_4": {
-        "VALID": 11,
-        "total_attempts": 11
+        "VALID": 15,
+        "total_attempts": 15
       },
       "test_circ_run_5": {
-        "VALID": 11,
-        "total_attempts": 11
+        "VALID": 15,
+        "total_attempts": 15
       },
       "unlabeled_circuit_5": {
         "API_EXCEPTION": 1,
@@ -188,16 +188,16 @@
         "total_attempts": 1
       },
       "temp_test_run_1": {
-        "VALID": 9,
-        "total_attempts": 9
+        "VALID": 13,
+        "total_attempts": 13
       },
       "temp_test_run_2": {
-        "VALID": 9,
-        "total_attempts": 9
+        "VALID": 13,
+        "total_attempts": 13
       },
       "temp_test_run_3": {
-        "VALID": 9,
-        "total_attempts": 9
+        "VALID": 13,
+        "total_attempts": 13
       },
       "unlabeled_circuit_48": {
         "API_EXCEPTION": 1,
@@ -810,31 +810,303 @@
       "unlabeled_circuit_264": {
         "SEMANTICALLY_SUSPICIOUS_REASONING": 1,
         "total_attempts": 1
+      },
+      "unlabeled_circuit_273": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_274": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_275": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_276": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_277": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_278": {
+        "UNKNOWN_PASS_ID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_279": {
+        "EMPTY_SEQUENCE": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_280": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_281": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_282": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_283": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_284": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_285": {
+        "INVALID_JSON": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_286": {
+        "SEMANTICALLY_SUSPICIOUS_REASONING": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_287": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_288": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_289": {
+        "SEMANTICALLY_SUSPICIOUS_REASONING": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_298": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_299": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_300": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_301": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_302": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_303": {
+        "UNKNOWN_PASS_ID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_304": {
+        "EMPTY_SEQUENCE": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_305": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_306": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_307": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_308": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_309": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_310": {
+        "INVALID_JSON": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_311": {
+        "SEMANTICALLY_SUSPICIOUS_REASONING": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_312": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_313": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_314": {
+        "SEMANTICALLY_SUSPICIOUS_REASONING": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_323": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_324": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_325": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_326": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_327": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_328": {
+        "UNKNOWN_PASS_ID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_329": {
+        "EMPTY_SEQUENCE": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_330": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_331": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_332": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_333": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_334": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_335": {
+        "INVALID_JSON": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_336": {
+        "SEMANTICALLY_SUSPICIOUS_REASONING": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_337": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_338": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_339": {
+        "SEMANTICALLY_SUSPICIOUS_REASONING": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_348": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_349": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_350": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_351": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_352": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_353": {
+        "UNKNOWN_PASS_ID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_354": {
+        "EMPTY_SEQUENCE": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_355": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_356": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_357": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_358": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_359": {
+        "API_EXCEPTION": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_360": {
+        "INVALID_JSON": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_361": {
+        "SEMANTICALLY_SUSPICIOUS_REASONING": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_362": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_363": {
+        "VALID": 1,
+        "total_attempts": 1
+      },
+      "unlabeled_circuit_364": {
+        "SEMANTICALLY_SUSPICIOUS_REASONING": 1,
+        "total_attempts": 1
       }
     },
     "pass_breakdown": {
       "P2": {
-        "selected_count": 137,
-        "suspicious_reasoning_count": 22
+        "selected_count": 189,
+        "suspicious_reasoning_count": 30
       },
       "P3": {
-        "selected_count": 126,
-        "suspicious_reasoning_count": 22
+        "selected_count": 174,
+        "suspicious_reasoning_count": 30
       },
       "P1": {
-        "selected_count": 73
+        "selected_count": 101
       },
       "P4": {
-        "selected_count": 44
+        "selected_count": 60
       },
       "P5": {
-        "selected_count": 44
+        "selected_count": 60
       },
       "P6": {
-        "selected_count": 33
+        "selected_count": 45
       },
       "P99": {
-        "selected_count": 11
+        "selected_count": 15
       }
     },
     "representative_examples": {
@@ -860,14 +1132,14 @@
           "circuit_id": "unlabeled_circuit_10",
           "attempt": 1,
           "snippet": "{\"sequence\": [\"P99\"], \"reasoning\": {\"P99\": \"Bad\"}}",
-          "detail": "Unknown pass ID(s): ['P99']. Allowed catalogue: {'P3', 'P2', 'P1', 'P5', 'P4', 'P6'}"
+          "detail": "Unknown pass ID(s): ['P99']. Allowed catalogue: {'P2', 'P4', 'P1', 'P5', 'P6', 'P3'}"
         },
         {
           "attempt_index": 31,
           "circuit_id": "unlabeled_circuit_30",
           "attempt": 1,
           "snippet": "{\"sequence\": [\"P99\"], \"reasoning\": {\"P99\": \"Bad\"}}",
-          "detail": "Unknown pass ID(s): ['P99']. Allowed catalogue: {'P3', 'P2', 'P1', 'P5', 'P4', 'P6'}"
+          "detail": "Unknown pass ID(s): ['P99']. Allowed catalogue: {'P2', 'P4', 'P1', 'P5', 'P6', 'P3'}"
         }
       ],
       "EMPTY_SEQUENCE": [

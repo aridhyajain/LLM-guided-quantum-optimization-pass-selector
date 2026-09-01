@@ -99,12 +99,12 @@ yours and not a reimplementation of prior work.
 - Score every logged run from Phase 2; report the distribution
 
 ### M2 — Explanation quality + failure analysis
-- Categorize failure modes: hallucinated passes, invalid JSON, plausible-sounding
-  but factually wrong reasoning (the most interesting category — the LLM being
-  confidently incorrect is a genuine finding worth reporting)
-- Report how often the validator caught something. QuTuner found naive LLM
-  baselines often produced invalid sequences — your validator-catch rate is
-  direct evidence for or against that, on your own data
+- Categorize observed LLM failure modes: syntax errors, structural schema defects, unknown/duplicate passes, reasoning mismatches.
+- Separate transport-level API exceptions from structural response failures.
+- Analyze request-level retry recovery and baseline fallback behavior.
+- Perform deterministic feature-grounded semantic claim analysis using an unambiguous 3-state model (`SUPPORTED`, `SUSPICIOUS`, `NOT_CHECKABLE`).
+- Benchmark validator capability against an independent deterministic known-invalid test corpus across all 10 structural failure categories.
+- Report independent validator catch rate (`validator_catch_rate_known_invalid`) separately from observed transcript rejection statistics.
 
 ### M1 — Robustness + reproducibility
 - Test on larger circuits (8–12 qubits) to check the approach doesn't collapse

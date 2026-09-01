@@ -94,6 +94,37 @@ Expected output format (JSON, to make validation easy):
 
 ---
 
+## Phase 3 Failure Analysis & Validator Capability Evaluation
+
+The Phase 3 failure analysis subsystem (`experiments/failure_analysis.py`) establishes two distinct, decoupled evaluation workflows:
+
+### Flow A: Observed Transcript Analysis (Empirical Phase 2 Transcripts)
+- **Input**: Logged LLM interaction records from `results/llm_transcripts.jsonl`.
+- **API Exception Isolation**: Transport-level `API_EXCEPTION` events (e.g. server timeout, network disconnect) occur before the model returns text. They are reported separately in `api_exception_count` and `api_exception_rate` and strictly excluded from structural validation metrics.
+- **Structural Failure Taxonomy**: Evaluates response syntax and schema defects across:
+  `INVALID_JSON`, `INVALID_TOP_LEVEL_STRUCTURE`, `MISSING_REQUIRED_KEYS`, `INVALID_SEQUENCE_TYPE`, `EMPTY_SEQUENCE`, `UNKNOWN_PASS_ID`, `DUPLICATE_PASS`, `MISSING_REASONING`, `EXTRA_REASONING_KEY`, `INVALID_REASONING_VALUE`.
+- **Observed Validator Rejection Rate**: Measures the percentage of observed structural errors caught by the validator in recorded runs:
+  $$\text{validator\_rejection\_rate\_on\_observed\_structural\_failures} = \frac{\text{validator\_caught\_attempts}}{\text{structurally\_invalid\_attempts}}$$
+- **Request-Level Retry Tracking**: Groups multi-attempt retries by explicit `request_id` (if present) or normalized `circuit_id` to evaluate:
+  $$\text{retry\_recovery\_rate} = \frac{\text{retry\_recovered\_requests}}{\text{retry\_triggering\_requests}}, \quad \text{fallback\_rate} = \frac{\text{unrecovered\_fallback\_requests}}{\text{total\_requests}}$$
+
+### Flow B: Independent Validator Capability Experiment
+- **Input**: `DEFAULT_KNOWN_INVALID_CORPUS` (10 known-invalid cases covering all structural defect categories + 2 valid control cases).
+- **Execution**: Benchmarks the actual validator (`llm.validator.parse_and_validate`) directly on the test corpus.
+- **Primary Metric**:
+  $$\text{validator\_catch\_rate\_known\_invalid} = \frac{\text{known-invalid cases caught}}{\text{total known-invalid cases}}$$
+  (Returns `None` / `N/A` if total known-invalid cases is 0).
+
+### Semantic Reasoning Heuristic (3-State Model)
+- **Scope**: A lightweight deterministic heuristic checking factual assertions against measured Phase 2 circuit features (`adjacent_inverse_pair_count`, `consecutive_rotation_count`, `two_qubit_gate_count`). It is not a natural-language model or LLM judge.
+- **State Model**:
+  - `SUPPORTED`: `claim_supported = true` (positive assertion matched measured feature $>0$).
+  - `SUSPICIOUS`: `claim_supported = false` (positive assertion contradicted by measured feature $==0$).
+  - `NOT_CHECKABLE`: `claim_supported = null` (negated claims such as *"no inverse pairs"*, vague quantifiers like *"many"*, or general non-assertive reasoning).
+- **Handoff Boundary**: M3 owns the final formal explanation-consistency scoring metric and project-wide benchmark evaluation.
+
+---
+
 ## Evaluation
 
 Compare, for each test circuit:

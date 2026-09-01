@@ -1,49 +1,49 @@
 ========================================================================
   M2 PHASE 3: EXPLANATION QUALITY & FAILURE ANALYSIS REPORT
 ========================================================================
-Generated At              : 2026-09-01T14:44:50.747415+00:00
-Records Analyzed          : 265
+Generated At              : 2026-09-01T15:16:43.781834+00:00
+Records Analyzed          : 365
 Malformed Records Skipped : 0
-Distinct Requests         : 191
+Distinct Requests         : 259
 
 ------------------------------------------------------------------------
 PART A: OBSERVED PHASE 2 TRANSCRIPT ANALYSIS
 ------------------------------------------------------------------------
-Total LLM Attempts                : 265
-API Exceptions (Transport Level)  : 88 (33.21%)
-Structurally Valid Attempts       : 144
-Structurally Invalid Attempts     : 33
-Validator-Caught Structural Errors: 33
+Total LLM Attempts                : 365
+API Exceptions (Transport Level)  : 120 (32.88%)
+Structurally Valid Attempts       : 200
+Structurally Invalid Attempts     : 45
+Validator-Caught Structural Errors: 45
 Validator Misses (Bypassed)       : 0
-Overall Rejection Rate            : 45.66%
+Overall Rejection Rate            : 45.21%
 
 ------------------------------------------------------------------------
 REQUEST-LEVEL RETRY & FALLBACK ANALYSIS
 ------------------------------------------------------------------------
-Total Compilation Requests    : 191
-Retry-Triggering Requests     : 96
-Retry-Recovered Requests      : 30
-Retry Recovery Rate           : 31.25%
-Unrecovered Fallback Requests : 33
-Fallback Rate                 : 17.28%
+Total Compilation Requests    : 259
+Retry-Triggering Requests     : 128
+Retry-Recovered Requests      : 38
+Retry Recovery Rate           : 29.69%
+Unrecovered Fallback Requests : 45
+Fallback Rate                 : 17.37%
 
 ------------------------------------------------------------------------
 FAILURE TAXONOMY DISTRIBUTION (OBSERVED TRANSCRIPTS)
 ------------------------------------------------------------------------
-  - VALID                               : 122
-  - API_EXCEPTION                       : 88
-  - SEMANTICALLY_SUSPICIOUS_REASONING   : 22
-  - UNKNOWN_PASS_ID                     : 11
-  - EMPTY_SEQUENCE                      : 11
-  - INVALID_JSON                        : 11
+  - VALID                               : 170
+  - API_EXCEPTION                       : 120
+  - SEMANTICALLY_SUSPICIOUS_REASONING   : 30
+  - UNKNOWN_PASS_ID                     : 15
+  - EMPTY_SEQUENCE                      : 15
+  - INVALID_JSON                        : 15
 
 ------------------------------------------------------------------------
 FEATURE-GROUNDED SEMANTIC REASONING CONSISTENCY
 ------------------------------------------------------------------------
-Total Claims Evaluated        : 197
+Total Claims Evaluated        : 273
 Supported Claims (True)       : 0
-Suspicious / Contradicted     : 33
-Not Checkable (Null/Negated)  : 164
+Suspicious / Contradicted     : 45
+Not Checkable (Null/Negated)  : 228
 Semantic Suspicion Rate       : 100.00%
 
 ------------------------------------------------------------------------
@@ -61,10 +61,10 @@ REPRESENTATIVE FAILURE EXAMPLES
 [UNKNOWN_PASS_ID]
   Attempt 1 (Circuit: unlabeled_circuit_10):
     Snippet: {"sequence": ["P99"], "reasoning": {"P99": "Bad"}}
-    Detail : Unknown pass ID(s): ['P99']. Allowed catalogue: {'P3', 'P2', 'P1', 'P5', 'P4', 'P6'}
+    Detail : Unknown pass ID(s): ['P99']. Allowed catalogue: {'P2', 'P4', 'P1', 'P5', 'P6', 'P3'}
   Attempt 1 (Circuit: unlabeled_circuit_30):
     Snippet: {"sequence": ["P99"], "reasoning": {"P99": "Bad"}}
-    Detail : Unknown pass ID(s): ['P99']. Allowed catalogue: {'P3', 'P2', 'P1', 'P5', 'P4', 'P6'}
+    Detail : Unknown pass ID(s): ['P99']. Allowed catalogue: {'P2', 'P4', 'P1', 'P5', 'P6', 'P3'}
 
 [EMPTY_SEQUENCE]
   Attempt 2 (Circuit: unlabeled_circuit_11):
