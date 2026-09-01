@@ -123,9 +123,9 @@ Metrics (`evaluation/metrics.py` — currently only gate_count and depth,
 
 - [x] Project scaffold / folder structure
 - [x] Prompt template (`llm/prompt.py`)
-- [x] Basic validator (`llm/validator.py`)
+- [x] Basic validator & comprehensive schema validator (`llm/validator.py`)
 - [x] Pass manager execution loop (`optimizer/pass_manager.py`)
-- [ ] Actual LLM API integration (not started)
+- [x] Actual LLM API integration with retry & fallback (`llm/client.py`)
 - [ ] Six passes implemented (`passes/` is empty)
 - [ ] Full feature extraction (only qubits/gate_count/depth so far — needs 
       CNOT count, gate-type histogram, parallelism/adjacency info)

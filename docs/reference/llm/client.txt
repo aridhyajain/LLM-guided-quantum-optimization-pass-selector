@@ -1,0 +1,71 @@
+FILE: llm/client.py
+PURPOSE: Connects to the OpenAI API, transmits the formatted prompt with circuit
+features, defensively parses and validates the structured JSON response, executes a
+single retry on validation/API failure, and falls back to a deterministic baseline
+pass sequence if both attempts fail.
+
+DEPENDENCIES:
+- Internal:
+    - llm/prompt.py (build_prompt, SYSTEM_PROMPT)
+    - llm/validator.py (parse_and_validate)
+- External:
+    - openai (OpenAI SDK client)
+    - python-dotenv (load_dotenv for reading OPENAI_API_KEY from .env)
+    - logging, os (standard library)
+
+CONSTANTS:
+  DEFAULT_MODEL: str
+    - The model to call (defaults to "gpt-4o-mini" or OPENAI_MODEL env var).
+  DEFAULT_TEMPERATURE: float
+    - 0.0 for deterministic and reproducible pass selection.
+  BASELINE_SEQUENCE: list[str]
+    - Fallback pass ordering: ["P1", "P2", "P3", "P4", "P5", "P6"].
+  BASELINE_REASONING: dict[str, str]
+    - Default explanation dictionary for fallback passes.
+
+CLASSES:
+  LLMClient(api_key=None, model=None, temperature=0.0, client=None)
+    - Client wrapper managing OpenAI API interactions, retry, and fallback.
+    - Methods:
+        - select_passes(features: dict) -> dict:
+            Executes the prompt -> API -> parse -> validate -> retry -> fallback loop.
+            Returns dict with keys:
+              - "sequence": list[str] (e.g. ["P2", "P3", "P1"])
+              - "reasoning": dict[str, str]
+              - "source": "llm" | "baseline_fallback"
+              - "attempts": int (1 or 2)
+              - (if fallback: "fallback_reason": str)
+
+FUNCTIONS:
+  get_baseline_fallback(reason: str = ...) -> dict
+    - Returns deterministic baseline pass sequence and reasoning.
+    - Input: `reason` — str explanation of why fallback was triggered
+    - Output: dict with sequence, reasoning, source="baseline_fallback", and fallback_reason
+
+  select_passes(features: dict, client=None, model=None, api_key=None) -> dict
+    - Top-level convenience function for selecting optimization passes.
+    - Input: `features` — circuit feature dict
+    - Output: structured pass selection dict
+    - Side effects: invokes OpenAI API (or mock client if provided)
+    - Errors: catches API / JSON / validation errors and recovers gracefully via fallback
+
+ERROR HANDLING:
+- Missing API key: logs warning and triggers baseline fallback without crashing.
+- Malformed JSON / Schema mismatch / API timeout: logs warning, triggers exactly 1 retry.
+- Persistent failure after retry: logs error and returns deterministic baseline fallback.
+
+RETRY BEHAVIOR:
+- Maximum 1 retry attempt (2 total attempts). No infinite loops.
+
+FALLBACK BEHAVIOR:
+- Deterministic fallback sequence: ["P1", "P2", "P3", "P4", "P5", "P6"] with baseline reasoning.
+
+USED BY:
+- main.py (live end-to-end pipeline)
+- evaluation / experiments (Phase 1/2 M3 benchmarking)
+
+STATUS: done — OpenAI client integration, single retry, structured JSON enforcement,
+deterministic fallback, and mockable interface implemented and tested.
+
+NOTES: Never hardcode API keys in source or test code. The client accepts an optional
+custom/mock client for unit testing without live API keys or network access.

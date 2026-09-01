@@ -1,40 +1,53 @@
 FILE: llm/validator.py
-PURPOSE: Validates that the LLM's returned pass sequence is well-formed
-and only contains known pass IDs, before anything gets executed. This
-is the safeguard against LLM hallucination discussed throughout the
-project's motivation (see docs/architecture.md, QuTuner findings).
+PURPOSE: Validates that the LLM's returned pass sequence and reasoning are
+well-formed, free of duplicates, and only contain known pass IDs with corresponding
+explanations before anything gets executed. This is the safeguard against LLM
+hallucination discussed throughout the project's motivation.
 
 DEPENDENCIES:
 - Internal: none
-- External: none
+- External: json, re (standard library)
 
 CONSTANTS:
   VALID_PASSES: set[str]
     - The known valid pass IDs: {"P1", "P2", "P3", "P4", "P5", "P6"}
 
 FUNCTIONS:
-  validate_sequence(sequence) -> tuple[bool, str]
-    - Checks that `sequence` is a non-empty list containing only known
-      pass IDs.
+  validate_sequence(sequence: Any) -> tuple[bool, str]
+    - Checks that `sequence` is a non-empty list of unique, valid pass IDs.
     - Input: `sequence` — expected list[str], e.g. ["P2", "P3", "P1"]
     - Output: (is_valid: bool, message: str)
         - (True, "Valid pass sequence.") if valid
-        - (False, <reason>) if not a list, empty, or contains unknown IDs
+        - (False, <reason>) if not a list, empty, contains unknown IDs, or contains duplicates
     - Side effects: none
     - Errors: none raised — always returns a tuple, never throws
 
-USED BY: intended to be called right after parsing the LLM's JSON
-response, before optimizer/pass_manager.py executes anything.
+  validate_response(response: Any) -> tuple[bool, str]
+    - Validates top-level dictionary structure, sequence validity, and reasoning completeness.
+    - Input: `response` — expected dict, e.g. {"sequence": ["P2"], "reasoning": {"P2": "..."}}
+    - Output: (is_valid: bool, message: str)
+        - (True, "Valid LLM response.") if valid
+        - (False, <reason>) if missing fields, wrong types, or missing/empty reasoning entries
+    - Side effects: none
+    - Errors: none raised — always returns a tuple, never throws
 
-STATUS: partial — validates pass IDs only. Per docs/architecture.md,
-still needs to also validate that `reasoning` dict keys match `sequence`
-entries, and reject malformed JSON before this function is even reached
-(that's a separate parsing-layer concern, likely in the not-yet-built
-llm/client.py).
+  extract_json_text(raw_text: str) -> str
+    - Strips markdown code block wrappers (e.g. ```json ... ```) from raw model output.
+    - Input: `raw_text` — str
+    - Output: clean JSON string
 
-NOTES: This is one of the most important files in the project — it's
-the direct counter to the specific failure mode QuTuner's authors
-identified in naive LLM-based pass selection (sequences that fail to
-compile / are invalid). Keep this strict; do not loosen validation to
-"make things work" — a rejected sequence falling back to the baseline
-order is the correct behavior, not a bug to route around.
+  parse_and_validate(raw_text: str) -> tuple[bool, dict | None, str]
+    - Safely parses raw text as JSON and runs full schema validation.
+    - Input: `raw_text` — str
+    - Output: (is_valid: bool, parsed_dict: dict | None, message: str)
+    - Side effects: none
+    - Errors: catches json.JSONDecodeError and returns (False, None, error_msg)
+
+USED BY: llm/client.py (select_passes) to validate model responses before returning
+or triggering retry/fallback.
+
+STATUS: done — implements comprehensive structural, sequence, duplicate, and reasoning
+validations with defensive markdown-stripping JSON parsing.
+
+NOTES: Strict validation prevents malformed output from reaching optimizer/pass_manager.py.
+A rejected sequence triggering retry and baseline fallback is the intended safety mechanism.
