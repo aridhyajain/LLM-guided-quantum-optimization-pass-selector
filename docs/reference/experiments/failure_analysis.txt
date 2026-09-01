@@ -9,7 +9,7 @@ DEPENDENCIES:
 - External: json, logging, os, re, datetime, collections (standard library)
 
 FAILURE TAXONOMY & PRECEDENCE:
-  1. API_EXCEPTION: Raw response is None or API/network error reported.
+  1. API_EXCEPTION: Raw response is None or API/network transport error reported.
   2. INVALID_JSON: Response text cannot be parsed as valid JSON.
   3. INVALID_TOP_LEVEL_STRUCTURE: Parsed JSON is not a top-level dictionary.
   4. MISSING_REQUIRED_KEYS: Top-level dict is missing 'sequence' or 'reasoning'.
@@ -25,11 +25,15 @@ FAILURE TAXONOMY & PRECEDENCE:
   13. VALID: Structurally valid output with supported or uncontradicted reasoning.
 
 KEY METRICS & FORMULAS:
-- Validator Catch Rate on Known Structural Failures:
+- Validator Catch Rate on Structural Failures:
     validator_catch_rate = validator_caught_attempts / structurally_invalid_attempts
-    (Unit: ratio in [0.0, 1.0]; measures how effectively validator catches bad syntax/schema).
+    (Unit: ratio in [0.0, 1.0]; if structurally_invalid_attempts == 0, returns None/N/A).
+    NOTE: API_EXCEPTION events are strictly excluded from the numerator and denominator
+    because transport errors occur before the validator receives a response.
+- API Exception Rate:
+    api_exception_rate = api_exception_count / total_attempts
 - Overall Rejection Rate:
-    overall_rejection_rate = validator_caught_attempts / total_attempts
+    overall_rejection_rate = (validator_caught_attempts + api_exception_count) / total_attempts
 - Retry Recovery Rate:
     retry_recovery_rate = retry_recovered_requests / retry_triggering_requests
     (Measures fraction of failed first attempts that recovered on attempt 2).
@@ -43,8 +47,14 @@ SEMANTIC REASONING CHECKS:
     - Inverse pair claims checked against adjacent_inverse_pair_count.
     - Consecutive rotation claims checked against consecutive_rotation_count.
     - Two-qubit/CNOT claims checked against two_qubit_gate_count and cnot_count.
-- Statements that do not explicitly assert feature presence are classified as NOT_CHECKABLE.
-- No second LLM is used; checks are strictly deterministic.
+- Negation handling: Statements asserting absence (e.g. "no inverse pairs", "without CNOT")
+  are recognized and marked NOT_CHECKABLE rather than penalized.
+- Vague quantifiers: Words like "many", "several", "numerous" without numerical thresholds
+  are marked NOT_CHECKABLE.
+- No second LLM is used; checks are strictly deterministic heuristics.
+
+INPUT ROBUSTNESS:
+- Malformed JSONL lines are counted in malformed_records_skipped and valid lines continue processing.
 
 OUTPUTS:
 - Machine-readable results: results/phase3_m2_failure_analysis.json
@@ -53,4 +63,4 @@ OUTPUTS:
 USED BY:
 - Evaluation subsystem and M3 (Research & Evaluation) handoff for formal explanation scoring.
 
-STATUS: done — Phase 3 failure taxonomy, catch-rate analysis, retry metrics, and semantic checks implemented.
+STATUS: done — Phase 3 failure taxonomy, catch-rate analysis, retry metrics, and semantic checks implemented and hardened.

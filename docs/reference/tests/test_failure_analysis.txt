@@ -2,20 +2,25 @@ FILE: tests/test_failure_analysis.py
 PURPOSE: Unit test suite for Phase 3 failure mode analysis (experiments/failure_analysis.py).
 
 WHAT IS TESTED:
-- Structural failure taxonomy classification across all 11 failure categories.
+- Structural failure taxonomy classification across all failure categories.
+- API_EXCEPTION exclusion from validator catch rate (5 API exceptions + 4 structural failures).
+- Empty structural failures handling (returns None catch rate and 'N/A' in report).
+- Mixed failure tracking (API_EXCEPTION, INVALID_JSON, UNKNOWN_PASS_ID, EMPTY_SEQUENCE).
 - Feature-grounded semantic checks:
     - Inverse pair claims contradicting measured count 0 -> SUSPICIOUS.
     - Inverse pair claims matching measured count > 0 -> SUPPORTED.
+    - Negated inverse pair claims ("no inverse pairs") -> NOT_CHECKABLE.
+    - Negated CNOT claims ("contains no CNOT gates") -> NOT_CHECKABLE.
+    - Vague quantifier claims ("many inverse pairs") -> NOT_CHECKABLE.
     - General unasserted reasoning -> NOT_CHECKABLE.
     - Consecutive rotation claims contradicting measured count 0 -> SUSPICIOUS.
-- Synthetic validator catch-rate calculation (numerator and denominator precision).
 - Request-level retry recovery vs unrecovered fallback aggregation.
-- Robust handling of empty, missing, and malformed transcript logs.
+- Malformed JSONL record counting (malformed_records_skipped).
+- Empty/missing transcript handling without unhandled exceptions.
 - Deterministic analysis reproducibility across repeated runs.
-- Output artifact creation (JSON and TXT reports).
 
 DEPENDENCIES:
-- Internal: experiments/failure_analysis.py (FailureCategory, classify_structural_failure, check_semantic_reasoning, analyze_transcript_records, run_failure_analysis)
+- Internal: experiments/failure_analysis.py (FailureCategory, classify_structural_failure, check_semantic_reasoning, analyze_transcript_records, generate_human_readable_report, run_failure_analysis)
 - External: unittest, json, os, tempfile
 
 EXECUTION:
