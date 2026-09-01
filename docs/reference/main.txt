@@ -9,7 +9,7 @@ DEPENDENCIES:
 
 FUNCTIONS:
   main() -> None
-    - Currently just prints placeholder scaffold messages.
+    - Currently prints placeholder scaffold status messages.
     - Input: none
     - Output: none (prints to stdout)
     - Side effects: none
@@ -17,8 +17,8 @@ FUNCTIONS:
 
 USED BY: run directly via `python main.py` (not imported elsewhere)
 
-STATUS: stub — placeholder only, no real pipeline wiring yet
+STATUS: stub — placeholder scaffold only, no real pipeline wiring yet.
 
-NOTES: This is where Phase 1's end-to-end wiring should land: load a
+NOTES: This is where Phase 1's end-to-end wiring will land: load a
 circuit from input/, call analyzer -> llm -> validator -> optimizer ->
 evaluation in sequence, and print/save the comparison result.

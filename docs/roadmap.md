@@ -17,8 +17,8 @@ metrics come out. Small and rough, but *complete* — no stubs left in the main 
 The point of this phase is to prove the pipeline connects. Depth comes later.
 
 ### M1 — Parsing + first 3 passes
-- Resolve the `lark` question with the team, then implement the parsing layer
-  (per `architecture.md`: thin wrapper over Qiskit's QASM loader)
+- Use the team-confirmed Qiskit-native QASM loading approach described in `architecture.md`;
+  do not add a hand-written lexer/parser or Lark dependency
 - Implement **P1 (Redundant Gate Removal)**, **P2 (Inverse Cancellation)**,
   **P3 (Rotation Merging)** — wrap Qiskit's `transpiler.passes` where they exist
 - Register them in `pass_registry` so `pass_manager.py` can execute them
