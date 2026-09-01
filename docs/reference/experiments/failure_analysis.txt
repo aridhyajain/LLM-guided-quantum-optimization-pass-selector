@@ -1,0 +1,56 @@
+FILE: experiments/failure_analysis.py
+PURPOSE: Performs Phase 3 LLM failure mode categorization, validator catch-rate measurement,
+retry recovery analysis, fallback tracking, and deterministic feature-grounded semantic reasoning
+consistency checking on recorded Phase 2 interaction transcripts.
+
+DEPENDENCIES:
+- Internal:
+    - llm/validator.py (VALID_PASSES, extract_json_text, parse_and_validate)
+- External: json, logging, os, re, datetime, collections (standard library)
+
+FAILURE TAXONOMY & PRECEDENCE:
+  1. API_EXCEPTION: Raw response is None or API/network error reported.
+  2. INVALID_JSON: Response text cannot be parsed as valid JSON.
+  3. INVALID_TOP_LEVEL_STRUCTURE: Parsed JSON is not a top-level dictionary.
+  4. MISSING_REQUIRED_KEYS: Top-level dict is missing 'sequence' or 'reasoning'.
+  5. INVALID_SEQUENCE_TYPE: 'sequence' is not a list of string pass IDs.
+  6. EMPTY_SEQUENCE: 'sequence' list is empty.
+  7. UNKNOWN_PASS_ID: Contains pass IDs outside valid catalogue (P1-P6).
+  8. DUPLICATE_PASS: 'sequence' contains duplicate pass IDs.
+  9. MISSING_REASONING: 'reasoning' dict is missing entries for selected passes.
+  10. EXTRA_REASONING_KEY: 'reasoning' dict has extra keys for unselected passes.
+  11. INVALID_REASONING_VALUE: A reasoning entry is empty or non-string.
+  12. SEMANTICALLY_SUSPICIOUS_REASONING: Structurally valid response whose reasoning
+      contradicts measurable Phase 2 circuit features.
+  13. VALID: Structurally valid output with supported or uncontradicted reasoning.
+
+KEY METRICS & FORMULAS:
+- Validator Catch Rate on Known Structural Failures:
+    validator_catch_rate = validator_caught_attempts / structurally_invalid_attempts
+    (Unit: ratio in [0.0, 1.0]; measures how effectively validator catches bad syntax/schema).
+- Overall Rejection Rate:
+    overall_rejection_rate = validator_caught_attempts / total_attempts
+- Retry Recovery Rate:
+    retry_recovery_rate = retry_recovered_requests / retry_triggering_requests
+    (Measures fraction of failed first attempts that recovered on attempt 2).
+- Request Fallback Rate:
+    fallback_rate = unrecovered_fallback_requests / total_requests
+- Semantic Suspicion Rate:
+    semantic_suspicion_rate = claims_suspicious / (claims_supported + claims_suspicious)
+
+SEMANTIC REASONING CHECKS:
+- Feature-grounded rules check specific claims against measured circuit features:
+    - Inverse pair claims checked against adjacent_inverse_pair_count.
+    - Consecutive rotation claims checked against consecutive_rotation_count.
+    - Two-qubit/CNOT claims checked against two_qubit_gate_count and cnot_count.
+- Statements that do not explicitly assert feature presence are classified as NOT_CHECKABLE.
+- No second LLM is used; checks are strictly deterministic.
+
+OUTPUTS:
+- Machine-readable results: results/phase3_m2_failure_analysis.json
+- Human-readable report: results/phase3_m2_failure_analysis.txt
+
+USED BY:
+- Evaluation subsystem and M3 (Research & Evaluation) handoff for formal explanation scoring.
+
+STATUS: done — Phase 3 failure taxonomy, catch-rate analysis, retry metrics, and semantic checks implemented.

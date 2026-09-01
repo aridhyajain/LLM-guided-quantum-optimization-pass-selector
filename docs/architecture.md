@@ -126,8 +126,9 @@ Metrics (`evaluation/metrics.py` — currently only gate_count and depth,
 - [ ] Full metrics (only gate_count/depth so far — needs two-qubit count, 
       runtime, explanation consistency scoring)
 - [x] Lexer/parser decision — confirmed with team NOT to hand-roll; use Qiskit's native QASM loader (`lark` removed from `requirements.txt`)
-- [x] LLM unit test suite (`tests/test_llm_*.py`, `tests/test_feature_extractor.py`, `tests/test_determinism.py`)
+- [x] LLM unit test suite (`tests/test_llm_*.py`, `tests/test_feature_extractor.py`, `tests/test_determinism.py`, `tests/test_failure_analysis.py`)
 - [x] Determinism experiment framework (`experiments/determinism.py`)
+- [x] LLM failure mode categorization, validator catch rate & semantic analysis (`experiments/failure_analysis.py`)
 
 ---
 

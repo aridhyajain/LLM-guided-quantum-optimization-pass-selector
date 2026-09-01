@@ -1,0 +1,27 @@
+FILE: tests/test_failure_analysis.py
+PURPOSE: Unit test suite for Phase 3 failure mode analysis (experiments/failure_analysis.py).
+
+WHAT IS TESTED:
+- Structural failure taxonomy classification across all 11 failure categories.
+- Feature-grounded semantic checks:
+    - Inverse pair claims contradicting measured count 0 -> SUSPICIOUS.
+    - Inverse pair claims matching measured count > 0 -> SUPPORTED.
+    - General unasserted reasoning -> NOT_CHECKABLE.
+    - Consecutive rotation claims contradicting measured count 0 -> SUSPICIOUS.
+- Synthetic validator catch-rate calculation (numerator and denominator precision).
+- Request-level retry recovery vs unrecovered fallback aggregation.
+- Robust handling of empty, missing, and malformed transcript logs.
+- Deterministic analysis reproducibility across repeated runs.
+- Output artifact creation (JSON and TXT reports).
+
+DEPENDENCIES:
+- Internal: experiments/failure_analysis.py (FailureCategory, classify_structural_failure, check_semantic_reasoning, analyze_transcript_records, run_failure_analysis)
+- External: unittest, json, os, tempfile
+
+EXECUTION:
+- pytest tests/test_failure_analysis.py -v
+- python -m unittest tests/test_failure_analysis.py
+
+STATUS: done — all test cases passing offline without live API keys or network access.
+
+NOTES: Operates strictly offline using synthetic and mock transcript records.

@@ -1,0 +1,98 @@
+======================================================================
+  M2 PHASE 3: EXPLANATION QUALITY & FAILURE ANALYSIS REPORT
+======================================================================
+Generated At          : 2026-09-01T14:29:08.310738+00:00
+Records Analyzed      : 165
+Distinct Requests     : 123
+
+----------------------------------------------------------------------
+1. ATTEMPT-LEVEL STRUCTURAL VALIDATION & CATCH RATE
+----------------------------------------------------------------------
+Total LLM Attempts            : 165
+Structurally Valid Attempts   : 88
+Structurally Invalid Attempts : 77
+Validator-Caught Failures     : 77
+Validator Misses (Bypassed)   : 0
+Validator Catch Rate          : 100.00%
+Overall Rejection Rate        : 46.67%
+
+----------------------------------------------------------------------
+2. REQUEST-LEVEL RETRY & FALLBACK ANALYSIS
+----------------------------------------------------------------------
+Total Compilation Requests    : 123
+Retry-Triggering Requests     : 64
+Retry-Recovered Requests      : 22
+Retry Recovery Rate           : 34.38%
+Unrecovered Fallback Requests : 21
+Fallback Rate                 : 17.07%
+
+----------------------------------------------------------------------
+3. FAILURE TAXONOMY DISTRIBUTION
+----------------------------------------------------------------------
+  - VALID                               : 74
+  - API_EXCEPTION                       : 56
+  - SEMANTICALLY_SUSPICIOUS_REASONING   : 14
+  - UNKNOWN_PASS_ID                     : 7
+  - EMPTY_SEQUENCE                      : 7
+  - INVALID_JSON                        : 7
+
+----------------------------------------------------------------------
+4. FEATURE-GROUNDED SEMANTIC REASONING CONSISTENCY
+----------------------------------------------------------------------
+Total Claims Evaluated        : 121
+Supported Claims              : 0
+Suspicious / Contradicted     : 21
+Not Checkable (General text)  : 100
+Semantic Suspicion Rate       : 100.00%
+
+----------------------------------------------------------------------
+5. REPRESENTATIVE FAILURE EXAMPLES
+----------------------------------------------------------------------
+
+[API_EXCEPTION]
+  Attempt 1 (Circuit: unlabeled_circuit_5):
+    Snippet: Server unreachable
+    Detail : Server unreachable
+  Attempt 2 (Circuit: unlabeled_circuit_6):
+    Snippet: Server unreachable again
+    Detail : Server unreachable again
+
+[UNKNOWN_PASS_ID]
+  Attempt 1 (Circuit: unlabeled_circuit_10):
+    Snippet: {"sequence": ["P99"], "reasoning": {"P99": "Bad"}}
+    Detail : Unknown pass ID(s): ['P99']. Allowed catalogue: {'P4', 'P6', 'P3', 'P1', 'P5', 'P2'}
+  Attempt 1 (Circuit: unlabeled_circuit_30):
+    Snippet: {"sequence": ["P99"], "reasoning": {"P99": "Bad"}}
+    Detail : Unknown pass ID(s): ['P99']. Allowed catalogue: {'P4', 'P6', 'P3', 'P1', 'P5', 'P2'}
+
+[EMPTY_SEQUENCE]
+  Attempt 2 (Circuit: unlabeled_circuit_11):
+    Snippet: {"sequence": [], "reasoning": {}}
+    Detail : Sequence list must not be empty
+  Attempt 2 (Circuit: unlabeled_circuit_31):
+    Snippet: {"sequence": [], "reasoning": {}}
+    Detail : Sequence list must not be empty
+
+[INVALID_JSON]
+  Attempt 1 (Circuit: unlabeled_circuit_17):
+    Snippet: Not valid JSON
+    Detail : JSON parse error: Expecting value: line 1 column 1 (char 0)
+  Attempt 1 (Circuit: unlabeled_circuit_37):
+    Snippet: Not valid JSON
+    Detail : JSON parse error: Expecting value: line 1 column 1 (char 0)
+
+[SEMANTICALLY_SUSPICIOUS_REASONING]
+  Attempt 2 (Circuit: unlabeled_circuit_18):
+    Snippet: {"sequence": ["P2", "P3"], "reasoning": {"P2": "Inverse pairs detected on retry.", "P3": "Rotations detected on retry."}}
+    Detail : Contradiction with measured features
+  Attempt 1 (Circuit: unlabeled_circuit_19):
+    Snippet: {"sequence": ["P2", "P3"], "reasoning": {"P2": "Inverse pairs detected.", "P3": "Consecutive rotations detected."}}
+    Detail : Contradiction with measured features
+
+======================================================================
+6. METHODOLOGY & M3 HANDOFF NOTES
+======================================================================
+- Validator Catch Rate = caught_structural_failures / all_structural_failures.
+- Semantic checks compare specific claims against measured Phase 2 metrics.
+- M3 owns the final subjective/human explanation scoring and rubric.
+======================================================================
