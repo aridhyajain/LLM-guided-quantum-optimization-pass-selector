@@ -31,20 +31,21 @@ Evaluates consistency of LLM pass sequence selection across $N$ repeated runs at
   ```
 - **Output**: `results/determinism_<circuit_id>_<timestamp>.json`
 
-### 2. Failure Analysis & Validator Catch-Rate Experiment (`experiments/failure_analysis.py`)
-Categorizes LLM failure modes, measures validator catch rate, evaluates retry recovery, and checks feature-grounded semantic reasoning consistency against measured circuit features on recorded Phase 2 interaction transcripts.
+### 2. Failure Analysis & Validator Benchmark (`experiments/failure_analysis.py`)
+Executes two distinct evaluation flows:
+- **Flow 1 (Empirical Transcript Analysis)**: Evaluates observed Phase 2 LLM behavior, API exceptions, retry recovery, fallback rate, and deterministic feature-grounded claim checks.
+- **Flow 2 (Independent Validator Capability Test)**: Benchmarks the real validator (`llm.validator.parse_and_validate`) against an independent known-invalid test corpus across all 10 structural failure categories to compute `validator_catch_rate_known_invalid`.
 
 - **Execution**:
   ```powershell
   python -c "from experiments.failure_analysis import run_failure_analysis; run_failure_analysis()"
   ```
-- **Input**: `results/llm_transcripts.jsonl` (read-only Phase 2 transcript log)
 - **Outputs**:
-  - `results/phase3_m2_failure_analysis.json` (machine-readable data, per-circuit/pass distributions, representative examples)
-  - `results/phase3_m2_failure_analysis.txt` (human-readable report with catch-rate, retry recovery, and semantic claim tables)
+  - `results/phase3_m2_failure_analysis.json` (machine-readable data, tracked in Git for M3 handoff)
+  - `results/phase3_m2_failure_analysis.txt` (human-readable report with distinct sections for Flow 1 and Flow 2)
 
 ### 3. M3 Handoff Specification
 M3 (Research & Evaluation) consumes `results/phase3_m2_failure_analysis.json` and `results/llm_transcripts.jsonl` for final project-wide explanation-consistency scoring:
-- `semantic_analysis.claims_suspicious`: Ground-truth flags where LLM reasoning contradicts measured structural features.
-- `summary.validator_catch_rate`: Quantifies how many structural LLM defects are prevented from reaching the Qiskit compiler pipeline.
-- `failure_counts`: Provides breakdown of structural vs semantic failure modes for final report tables.
+- `transcript_analysis.semantic_analysis.claims_suspicious`: Ground-truth flags where LLM reasoning contradicts measured structural features.
+- `validator_experiment.validator_catch_rate_known_invalid`: Measures baseline validator capability against synthetic structural defects.
+- `transcript_analysis.failure_counts`: Breakdown of observed failure modes.

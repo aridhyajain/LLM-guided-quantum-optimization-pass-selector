@@ -1,11 +1,15 @@
-"""Phase 3 M2: Explanation Quality & LLM Failure Analysis.
+"""Phase 3 M2: Explanation Quality, Failure Analysis, and Validator Benchmark.
 
-Analyzes Phase 2 LLM interaction transcripts, categorizes failure modes,
-measures validator catch rate (excluding API exceptions), evaluates retry recovery,
-and checks feature-grounded semantic reasoning consistency without making live API calls.
+Provides two distinct analysis flows:
+1. Empirical Phase 2 Transcript Analysis: Evaluates observed LLM behavior,
+   separates API transport failures from structural response errors, tracks retry/fallback,
+   and checks deterministic feature-grounded reasoning claims.
+2. Independent Validator Capability Experiment: Benchmarks the real validator
+   (llm.validator.parse_and_validate) against an independent known-invalid test corpus
+   to measure validator_catch_rate_known_invalid across all structural defect categories.
 """
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import datetime, timezone
 import json
 import logging
@@ -49,6 +53,168 @@ class FailureCategory:
         EXTRA_REASONING_KEY,
         INVALID_REASONING_VALUE,
     ]
+
+
+# --------------------------------------------------------------------------
+# Independent Known-Invalid Validator Test Corpus
+# --------------------------------------------------------------------------
+DEFAULT_KNOWN_INVALID_CORPUS: List[Dict[str, Any]] = [
+    {
+        "case_id": "corpus_inv_json_01",
+        "expected_category": FailureCategory.INVALID_JSON,
+        "is_known_invalid": True,
+        "description": "Malformed JSON syntax with unclosed bracket",
+        "raw_response": '{"sequence": ["P1", broken json syntax...',
+    },
+    {
+        "case_id": "corpus_inv_top_01",
+        "expected_category": FailureCategory.INVALID_TOP_LEVEL_STRUCTURE,
+        "is_known_invalid": True,
+        "description": "Top-level JSON is a list instead of object",
+        "raw_response": '["P1", "P2"]',
+    },
+    {
+        "case_id": "corpus_missing_keys_01",
+        "expected_category": FailureCategory.MISSING_REQUIRED_KEYS,
+        "is_known_invalid": True,
+        "description": "Missing required reasoning key at top level",
+        "raw_response": '{"sequence": ["P1"]}',
+    },
+    {
+        "case_id": "corpus_inv_seq_type_01",
+        "expected_category": FailureCategory.INVALID_SEQUENCE_TYPE,
+        "is_known_invalid": True,
+        "description": "Sequence is a comma-separated string rather than a list",
+        "raw_response": '{"sequence": "P1, P2", "reasoning": {"P1": "r1"}}',
+    },
+    {
+        "case_id": "corpus_empty_seq_01",
+        "expected_category": FailureCategory.EMPTY_SEQUENCE,
+        "is_known_invalid": True,
+        "description": "Sequence list is empty",
+        "raw_response": '{"sequence": [], "reasoning": {}}',
+    },
+    {
+        "case_id": "corpus_unknown_pass_01",
+        "expected_category": FailureCategory.UNKNOWN_PASS_ID,
+        "is_known_invalid": True,
+        "description": "Sequence contains unknown pass ID outside catalogue",
+        "raw_response": '{"sequence": ["P99"], "reasoning": {"P99": "unknown pass"}}',
+    },
+    {
+        "case_id": "corpus_dup_pass_01",
+        "expected_category": FailureCategory.DUPLICATE_PASS,
+        "is_known_invalid": True,
+        "description": "Sequence contains duplicate pass IDs",
+        "raw_response": '{"sequence": ["P1", "P1"], "reasoning": {"P1": "duplicate"}}',
+    },
+    {
+        "case_id": "corpus_missing_reason_01",
+        "expected_category": FailureCategory.MISSING_REASONING,
+        "is_known_invalid": True,
+        "description": "Reasoning dict is missing entry for selected pass P2",
+        "raw_response": '{"sequence": ["P1", "P2"], "reasoning": {"P1": "reason 1"}}',
+    },
+    {
+        "case_id": "corpus_extra_reason_01",
+        "expected_category": FailureCategory.EXTRA_REASONING_KEY,
+        "is_known_invalid": True,
+        "description": "Reasoning dict contains unselected pass key P2",
+        "raw_response": '{"sequence": ["P1"], "reasoning": {"P1": "reason 1", "P2": "extra reason"}}',
+    },
+    {
+        "case_id": "corpus_inv_reason_val_01",
+        "expected_category": FailureCategory.INVALID_REASONING_VALUE,
+        "is_known_invalid": True,
+        "description": "Reasoning entry is empty string",
+        "raw_response": '{"sequence": ["P1"], "reasoning": {"P1": ""}}',
+    },
+    # Known-valid control cases (excluded from catch-rate denominator)
+    {
+        "case_id": "corpus_valid_control_01",
+        "expected_category": FailureCategory.VALID,
+        "is_known_invalid": False,
+        "description": "Valid single-pass selection with non-empty reasoning",
+        "raw_response": '{"sequence": ["P1"], "reasoning": {"P1": "Redundant gate elimination."}}',
+    },
+    {
+        "case_id": "corpus_valid_control_02",
+        "expected_category": FailureCategory.VALID,
+        "is_known_invalid": False,
+        "description": "Valid multi-pass sequence with matching reasoning dict",
+        "raw_response": '{"sequence": ["P2", "P3"], "reasoning": {"P2": "Inverse cancellation", "P3": "Rotation merging"}}',
+    },
+]
+
+
+def run_validator_test_corpus(
+    corpus: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Execute the independent validator capability experiment against a test corpus.
+
+    Calls the actual llm.validator.parse_and_validate implementation.
+    """
+    if corpus is None:
+        corpus = DEFAULT_KNOWN_INVALID_CORPUS
+
+    total_test_cases = len(corpus)
+    invalid_cases = [c for c in corpus if c.get("is_known_invalid", True)]
+    valid_controls = [c for c in corpus if not c.get("is_known_invalid", True)]
+
+    caught_cases = 0
+    missed_cases = 0
+    miss_details = []
+    case_results = []
+
+    for item in corpus:
+        case_id = item.get("case_id", "unnamed_case")
+        is_invalid = item.get("is_known_invalid", True)
+        expected_cat = item.get("expected_category", "UNKNOWN")
+        raw_resp = item.get("raw_response", "")
+
+        is_valid, parsed, err_msg = parse_and_validate(raw_resp)
+
+        if is_invalid:
+            if not is_valid:
+                caught_cases += 1
+                outcome = "CAUGHT"
+            else:
+                missed_cases += 1
+                outcome = "MISS"
+                miss_details.append({
+                    "case_id": case_id,
+                    "expected_category": expected_cat,
+                    "validator_error": err_msg,
+                    "parsed_output": parsed,
+                })
+        else:
+            outcome = "VALID_ACCEPTED" if is_valid else "VALID_FALSE_REJECTION"
+
+        case_results.append({
+            "case_id": case_id,
+            "is_known_invalid": is_invalid,
+            "expected_category": expected_cat,
+            "validator_valid": is_valid,
+            "outcome": outcome,
+            "error_message": err_msg,
+        })
+
+    num_invalid = len(invalid_cases)
+    if num_invalid > 0:
+        catch_rate = round(float(caught_cases) / float(num_invalid), 4)
+    else:
+        catch_rate = None
+
+    return {
+        "total_test_cases": total_test_cases,
+        "known_invalid_cases": num_invalid,
+        "known_valid_control_cases": len(valid_controls),
+        "caught_cases": caught_cases,
+        "missed_cases": missed_cases,
+        "validator_catch_rate_known_invalid": catch_rate,
+        "miss_details": miss_details,
+        "case_results": case_results,
+    }
 
 
 def extract_features_from_prompt(prompt_text: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -179,13 +345,15 @@ def check_semantic_reasoning(
 ) -> List[Dict[str, Any]]:
     """Perform deterministic feature-grounded claim checks on reasoning explanations.
 
+    3-State State Model:
+    - SUPPORTED     -> claim_supported = True
+    - SUSPICIOUS    -> claim_supported = False
+    - NOT_CHECKABLE -> claim_supported = None (JSON null)
+
     Rules:
     - Negated statements ("no inverse pairs", "without CNOT") -> NOT_CHECKABLE.
     - Vague quantifiers ("many", "several", "numerous") without numerical thresholds -> NOT_CHECKABLE.
     - Simple positive existence claims ("contains inverse pairs") checked against measured count > 0.
-      If count == 0 -> SUSPICIOUS; if count > 0 -> SUPPORTED.
-
-    Returns list of checked claim dictionaries.
     """
     if not parsed_output or not isinstance(parsed_output, dict):
         return []
@@ -276,7 +444,7 @@ def check_semantic_reasoning(
                 "claim_type": "inverse_pairs",
                 "feature": "adjacent_inverse_pair_count",
                 "measured_value": features.get("adjacent_inverse_pair_count", 0),
-                "claim_supported": True,
+                "claim_supported": None,
                 "status": "NOT_CHECKABLE",
                 "reasoning_snippet": reason_text[:120],
             })
@@ -298,7 +466,7 @@ def check_semantic_reasoning(
                 "claim_type": "inverse_pairs",
                 "feature": "adjacent_inverse_pair_count",
                 "measured_value": features.get("adjacent_inverse_pair_count", 0),
-                "claim_supported": True,
+                "claim_supported": None,
                 "status": "NOT_CHECKABLE",
                 "reasoning_snippet": reason_text[:120],
             })
@@ -313,7 +481,7 @@ def check_semantic_reasoning(
                 "claim_type": "consecutive_rotations",
                 "feature": "consecutive_rotation_count",
                 "measured_value": features.get("consecutive_rotation_count", 0),
-                "claim_supported": True,
+                "claim_supported": None,
                 "status": "NOT_CHECKABLE",
                 "reasoning_snippet": reason_text[:120],
             })
@@ -335,7 +503,7 @@ def check_semantic_reasoning(
                 "claim_type": "consecutive_rotations",
                 "feature": "consecutive_rotation_count",
                 "measured_value": features.get("consecutive_rotation_count", 0),
-                "claim_supported": True,
+                "claim_supported": None,
                 "status": "NOT_CHECKABLE",
                 "reasoning_snippet": reason_text[:120],
             })
@@ -350,7 +518,7 @@ def check_semantic_reasoning(
                 "claim_type": "two_qubit_entanglement",
                 "feature": "two_qubit_gate_count",
                 "measured_value": features.get("two_qubit_gate_count", 0),
-                "claim_supported": True,
+                "claim_supported": None,
                 "status": "NOT_CHECKABLE",
                 "reasoning_snippet": reason_text[:120],
             })
@@ -375,13 +543,7 @@ def analyze_transcript_records(
     records: List[Dict[str, Any]],
     malformed_records_skipped: int = 0,
 ) -> Dict[str, Any]:
-    """Process interaction records and compute failure, catch-rate, retry, and semantic statistics.
-
-    Important methodology notes:
-    - API_EXCEPTION events occur during transport before the validator sees the response;
-      they are reported separately and strictly excluded from the validator catch rate.
-    - If there are zero structural failures reaching the validator, validator_catch_rate is None (N/A).
-    """
+    """Process interaction records and compute empirical transcript statistics."""
     total_records = len(records)
     if total_records == 0:
         return {
@@ -400,7 +562,7 @@ def analyze_transcript_records(
                 "structurally_invalid_attempts": 0,
                 "validator_caught_attempts": 0,
                 "validator_misses": 0,
-                "validator_catch_rate": None,
+                "validator_rejection_rate_on_observed_structural_failures": None,
                 "overall_rejection_rate": 0.0,
                 "retry_triggering_requests": 0,
                 "retry_recovered_requests": 0,
@@ -441,15 +603,20 @@ def analyze_transcript_records(
         parsed_output = rec.get("parsed_output")
         validation_status = rec.get("validation_status")
         error_message = rec.get("error_message")
-        circuit_id = rec.get("circuit_id") or f"unlabeled_circuit_{idx}"
         attempt = rec.get("attempt", 1)
 
-        request_key = re.sub(r"_attempt_\d+$", "", circuit_id)
-        request_groups[request_key].append(rec)
+        # Request identification: prefer explicit request_id, fallback to normalized circuit_id
+        if rec.get("request_id"):
+            request_key = rec["request_id"]
+            circuit_id = rec.get("circuit_id") or request_key
+        else:
+            circuit_id = rec.get("circuit_id") or f"unlabeled_circuit_{idx}"
+            request_key = re.sub(r"(_attempt_\d+|_retry)$", "", circuit_id)
 
+        request_groups[request_key].append(rec)
         features = extract_features_from_prompt(rec.get("prompt"))
 
-        # Step 1: Structural failure classification
+        # Structural classification
         struct_cat, detail_msg = classify_structural_failure(
             raw_response=raw_response,
             parsed_output=parsed_output,
@@ -508,7 +675,7 @@ def analyze_transcript_records(
             "semantic_claims": semantic_claims,
         })
 
-    # Step 2: Request-level / Retry analysis
+    # Request-level / Retry analysis
     total_requests = len(request_groups)
     retry_triggering_requests = 0
     retry_recovered_requests = 0
@@ -529,11 +696,10 @@ def analyze_transcript_records(
             if last_attempt.get("validation_status") == "valid":
                 retry_recovered_requests += 1
 
-    # Step 3: Compute Rates
     if structurally_invalid_count > 0:
-        validator_catch_rate = round(float(validator_caught_count) / float(structurally_invalid_count), 4)
+        obs_rejection_rate = round(float(validator_caught_count) / float(structurally_invalid_count), 4)
     else:
-        validator_catch_rate = None
+        obs_rejection_rate = None
 
     api_exception_rate = (
         round(float(api_exception_count) / float(total_records), 4)
@@ -557,7 +723,6 @@ def analyze_transcript_records(
         else 0.0
     )
 
-    # Step 4: Semantic claim statistics
     claims_supported = sum(1 for c in all_semantic_claims if c.get("status") == "SUPPORTED")
     claims_suspicious = sum(1 for c in all_semantic_claims if c.get("status") == "SUSPICIOUS")
     claims_not_checkable = sum(1 for c in all_semantic_claims if c.get("status") == "NOT_CHECKABLE")
@@ -584,7 +749,7 @@ def analyze_transcript_records(
             "structurally_invalid_attempts": structurally_invalid_count,
             "validator_caught_attempts": validator_caught_count,
             "validator_misses": validator_misses_count,
-            "validator_catch_rate": validator_catch_rate,
+            "validator_rejection_rate_on_observed_structural_failures": obs_rejection_rate,
             "overall_rejection_rate": overall_rejection_rate,
             "retry_triggering_requests": retry_triggering_requests,
             "retry_recovered_requests": retry_recovered_requests,
@@ -606,44 +771,40 @@ def analyze_transcript_records(
     }
 
 
-def generate_human_readable_report(analysis: Dict[str, Any]) -> str:
-    """Format an analysis dictionary into a structured human-readable text report."""
+def generate_human_readable_report(
+    analysis: Dict[str, Any],
+    validator_exp: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Format analysis dictionaries into a structured human-readable text report."""
     summary = analysis.get("summary", {})
     failures = analysis.get("failure_counts", {})
     semantic = analysis.get("semantic_analysis", {})
     examples = analysis.get("representative_examples", {})
     meta = analysis.get("metadata", {})
 
-    catch_rate_val = summary.get("validator_catch_rate")
-    if catch_rate_val is None:
-        catch_rate_str = "N/A (0 structural failures reaching validator)"
-    else:
-        catch_rate_str = f"{catch_rate_val * 100:.2f}%"
-
     lines = [
-        "=" * 70,
+        "=" * 72,
         "  M2 PHASE 3: EXPLANATION QUALITY & FAILURE ANALYSIS REPORT",
-        "=" * 70,
+        "=" * 72,
         f"Generated At              : {meta.get('timestamp')}",
         f"Records Analyzed          : {meta.get('total_records_analyzed')}",
         f"Malformed Records Skipped : {meta.get('malformed_records_skipped', 0)}",
         f"Distinct Requests         : {summary.get('total_requests')}",
         "",
-        "-" * 70,
-        "1. ATTEMPT-LEVEL STRUCTURAL VALIDATION & CATCH RATE",
-        "-" * 70,
+        "-" * 72,
+        "PART A: OBSERVED PHASE 2 TRANSCRIPT ANALYSIS",
+        "-" * 72,
         f"Total LLM Attempts                : {summary.get('total_attempts')}",
         f"API Exceptions (Transport Level)  : {summary.get('api_exception_count')} ({summary.get('api_exception_rate', 0.0) * 100:.2f}%)",
         f"Structurally Valid Attempts       : {summary.get('structurally_valid_attempts')}",
         f"Structurally Invalid Attempts     : {summary.get('structurally_invalid_attempts')}",
         f"Validator-Caught Structural Errors: {summary.get('validator_caught_attempts')}",
         f"Validator Misses (Bypassed)       : {summary.get('validator_misses')}",
-        f"Validator Catch Rate              : {catch_rate_str}",
         f"Overall Rejection Rate            : {summary.get('overall_rejection_rate', 0.0) * 100:.2f}%",
         "",
-        "-" * 70,
-        "2. REQUEST-LEVEL RETRY & FALLBACK ANALYSIS",
-        "-" * 70,
+        "-" * 72,
+        "REQUEST-LEVEL RETRY & FALLBACK ANALYSIS",
+        "-" * 72,
         f"Total Compilation Requests    : {summary.get('total_requests')}",
         f"Retry-Triggering Requests     : {summary.get('retry_triggering_requests')}",
         f"Retry-Recovered Requests      : {summary.get('retry_recovered_requests')}",
@@ -651,9 +812,9 @@ def generate_human_readable_report(analysis: Dict[str, Any]) -> str:
         f"Unrecovered Fallback Requests : {summary.get('unrecovered_fallback_requests')}",
         f"Fallback Rate                 : {summary.get('fallback_rate', 0.0) * 100:.2f}%",
         "",
-        "-" * 70,
-        "3. FAILURE TAXONOMY DISTRIBUTION",
-        "-" * 70,
+        "-" * 72,
+        "FAILURE TAXONOMY DISTRIBUTION (OBSERVED TRANSCRIPTS)",
+        "-" * 72,
     ]
 
     for cat, count in failures.items():
@@ -661,18 +822,18 @@ def generate_human_readable_report(analysis: Dict[str, Any]) -> str:
 
     lines.extend([
         "",
-        "-" * 70,
-        "4. FEATURE-GROUNDED SEMANTIC REASONING CONSISTENCY",
-        "-" * 70,
+        "-" * 72,
+        "FEATURE-GROUNDED SEMANTIC REASONING CONSISTENCY",
+        "-" * 72,
         f"Total Claims Evaluated        : {semantic.get('total_claims_checked')}",
-        f"Supported Claims              : {semantic.get('claims_supported')}",
+        f"Supported Claims (True)       : {semantic.get('claims_supported')}",
         f"Suspicious / Contradicted     : {semantic.get('claims_suspicious')}",
-        f"Not Checkable (General text)  : {semantic.get('claims_not_checkable')}",
+        f"Not Checkable (Null/Negated)  : {semantic.get('claims_not_checkable')}",
         f"Semantic Suspicion Rate       : {semantic.get('semantic_suspicion_rate', 0.0) * 100:.2f}%",
         "",
-        "-" * 70,
-        "5. REPRESENTATIVE FAILURE EXAMPLES",
-        "-" * 70,
+        "-" * 72,
+        "REPRESENTATIVE FAILURE EXAMPLES",
+        "-" * 72,
     ])
 
     if not examples:
@@ -685,16 +846,45 @@ def generate_human_readable_report(analysis: Dict[str, Any]) -> str:
                 lines.append(f"    Snippet: {ex.get('snippet')}")
                 lines.append(f"    Detail : {ex.get('detail')}")
 
+    # Flow 2: Independent Validator Capability Experiment
     lines.extend([
         "",
-        "=" * 70,
-        "6. METHODOLOGY & M3 HANDOFF NOTES",
-        "=" * 70,
-        "- Validator Catch Rate = caught_structural_failures / all_structural_failures.",
-        "- API_EXCEPTION events are reported separately and excluded from structural catch rate.",
-        "- Negated claims ('no inverse pairs') and vague quantifiers ('many') are marked NOT_CHECKABLE.",
-        "- M3 owns the final subjective/human explanation scoring and rubric.",
-        "=" * 70,
+        "=" * 72,
+        "PART B: INDEPENDENT VALIDATOR CAPABILITY EXPERIMENT",
+        "=" * 72,
+    ])
+
+    if validator_exp:
+        rate = validator_exp.get("validator_catch_rate_known_invalid")
+        rate_str = f"{rate * 100:.2f}%" if rate is not None else "N/A"
+        lines.extend([
+            f"Test Corpus Total Cases       : {validator_exp.get('total_test_cases')}",
+            f"Known-Invalid Test Cases      : {validator_exp.get('known_invalid_cases')}",
+            f"Known-Valid Control Cases     : {validator_exp.get('known_valid_control_cases')}",
+            f"Known-Invalid Cases Caught    : {validator_exp.get('caught_cases')}",
+            f"Known-Invalid Cases Missed    : {validator_exp.get('missed_cases')}",
+            f"Validator Catch Rate (Corpus) : {rate_str}",
+            "",
+            "Interpretation: Benchmarks the real validator (llm.validator.parse_and_validate)",
+            "across all 10 structural failure categories independently of transcript agreement.",
+        ])
+        if validator_exp.get("miss_details"):
+            lines.append("\nValidator Miss Details:")
+            for m in validator_exp["miss_details"]:
+                lines.append(f"  - Case {m.get('case_id')} ({m.get('expected_category')}): {m.get('validator_error')}")
+    else:
+        lines.append("  (Independent validator experiment not executed)")
+
+    lines.extend([
+        "",
+        "=" * 72,
+        "PART C: METHODOLOGY & M3 HANDOFF NOTES",
+        "=" * 72,
+        "- Flow 1 (Transcripts): Evaluates observed Phase 2 LLM behavior and retries.",
+        "- Flow 2 (Corpus): Measures validator_catch_rate_known_invalid on a test suite.",
+        "- 3-State Semantic Model: SUPPORTED -> true, SUSPICIOUS -> false, NOT_CHECKABLE -> null.",
+        "- M3 owns the final subjective/human explanation scoring rubric.",
+        "=" * 72,
     ])
 
     return "\n".join(lines)
@@ -702,15 +892,18 @@ def generate_human_readable_report(analysis: Dict[str, Any]) -> str:
 
 def run_failure_analysis(
     transcript_path: str = DEFAULT_TRANSCRIPT_PATH,
+    validator_corpus: Optional[List[Dict[str, Any]]] = None,
     save_results: bool = True,
     output_dir: str = "results",
 ) -> Dict[str, Any]:
-    """Execute failure mode categorization and catch-rate analysis on transcripts.
+    """Execute failure mode categorization, transcript analysis, and validator capability experiment.
 
     Parameters
     ----------
     transcript_path : str
         Path to input JSON Lines interaction transcript log.
+    validator_corpus : Optional[List[dict]]
+        Optional custom known-invalid validator test corpus.
     save_results : bool
         Whether to save JSON and TXT reports to output_dir.
     output_dir : str
@@ -719,7 +912,7 @@ def run_failure_analysis(
     Returns
     -------
     dict
-        Full analysis dictionary.
+        Full analysis dictionary containing transcript_analysis and validator_experiment.
     """
     records: List[Dict[str, Any]] = []
     malformed_records_skipped = 0
@@ -750,11 +943,27 @@ def run_failure_analysis(
             transcript_path,
         )
 
-    analysis = analyze_transcript_records(
+    # Flow 1: Empirical Transcript Analysis
+    transcript_analysis = analyze_transcript_records(
         records=records,
         malformed_records_skipped=malformed_records_skipped,
     )
-    analysis["metadata"]["source_file"] = transcript_path
+    transcript_analysis["metadata"]["source_file"] = transcript_path
+
+    # Flow 2: Independent Validator Capability Experiment
+    validator_experiment = run_validator_test_corpus(validator_corpus)
+
+    full_output = {
+        "metadata": {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "source_file": transcript_path,
+            "total_records_analyzed": len(records),
+            "malformed_records_skipped": malformed_records_skipped,
+            "status": "COMPLETE",
+        },
+        "transcript_analysis": transcript_analysis,
+        "validator_experiment": validator_experiment,
+    }
 
     if save_results:
         try:
@@ -762,17 +971,20 @@ def run_failure_analysis(
 
             json_path = os.path.join(output_dir, "phase3_m2_failure_analysis.json")
             with open(json_path, "w", encoding="utf-8") as f:
-                json.dump(analysis, f, indent=2)
-            analysis["saved_json"] = json_path
+                json.dump(full_output, f, indent=2)
+            full_output["saved_json"] = json_path
 
-            txt_report = generate_human_readable_report(analysis)
+            txt_report = generate_human_readable_report(
+                analysis=transcript_analysis,
+                validator_exp=validator_experiment,
+            )
             txt_path = os.path.join(output_dir, "phase3_m2_failure_analysis.txt")
             with open(txt_path, "w", encoding="utf-8") as f:
                 f.write(txt_report)
-            analysis["saved_txt"] = txt_path
+            full_output["saved_txt"] = txt_path
 
             logger.info("Saved Phase 3 analysis results to %s and %s", json_path, txt_path)
         except Exception as e:
             logger.warning("Failed to save Phase 3 analysis results to disk: %s", e)
 
-    return analysis
+    return full_output

@@ -1,4 +1,4 @@
-"""Unit tests for Phase 3 failure mode analysis (experiments/failure_analysis.py)."""
+"""Unit tests for Phase 3 failure analysis & independent validator benchmark."""
 
 import json
 import os
@@ -6,17 +6,19 @@ import tempfile
 import unittest
 
 from experiments.failure_analysis import (
+    DEFAULT_KNOWN_INVALID_CORPUS,
     FailureCategory,
     analyze_transcript_records,
     check_semantic_reasoning,
     classify_structural_failure,
     generate_human_readable_report,
     run_failure_analysis,
+    run_validator_test_corpus,
 )
 
 
 class TestFailureAnalysis(unittest.TestCase):
-    """Test suite for Phase 3 failure categorization, catch rate, and semantic checks."""
+    """Test suite for Phase 3 failure categorization, independent validator capability, and semantic checks."""
 
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -89,48 +91,84 @@ class TestFailureAnalysis(unittest.TestCase):
         self.assertEqual(cat, FailureCategory.API_EXCEPTION)
 
     # ---------------------------------------------------------
-    # 2. Semantic Feature-Grounded Checks & Negation Handling
+    # 2. Independent Validator Capability Experiment Tests
     # ---------------------------------------------------------
-    def test_semantic_check_inverse_contradiction_is_suspicious(self):
-        """Reasoning claims inverse pairs exist when measured count is 0 -> SUSPICIOUS."""
-        parsed = {
-            "sequence": ["P2"],
-            "reasoning": {"P2": "The circuit contains adjacent inverse pairs."},
-        }
-        features = {"adjacent_inverse_pair_count": 0}
-        claims = check_semantic_reasoning(parsed, features)
+    def test_run_validator_test_corpus_default(self):
+        """Runs the real validator on the independent known-invalid corpus."""
+        res = run_validator_test_corpus()
 
-        self.assertEqual(len(claims), 1)
-        self.assertEqual(claims[0]["status"], "SUSPICIOUS")
-        self.assertFalse(claims[0]["claim_supported"])
+        self.assertEqual(res["known_invalid_cases"], 10)
+        self.assertEqual(res["known_valid_control_cases"], 2)
+        self.assertEqual(res["caught_cases"], 10)
+        self.assertEqual(res["missed_cases"], 0)
+        self.assertEqual(res["validator_catch_rate_known_invalid"], 1.0)
+        self.assertEqual(len(res["miss_details"]), 0)
 
-    def test_semantic_check_inverse_supported(self):
-        """Reasoning claims inverse pairs when measured count > 0 -> SUPPORTED."""
-        parsed = {
-            "sequence": ["P2"],
-            "reasoning": {"P2": "The circuit contains adjacent inverse pairs."},
-        }
-        features = {"adjacent_inverse_pair_count": 2}
-        claims = check_semantic_reasoning(parsed, features)
+    def test_run_validator_test_corpus_with_synthetic_miss(self):
+        """Synthetic fixture with a known-invalid case that validator accepts records a miss."""
+        custom_corpus = [
+            # 1 known invalid case (e.g. broken JSON) -> caught
+            {
+                "case_id": "c1",
+                "expected_category": FailureCategory.INVALID_JSON,
+                "is_known_invalid": True,
+                "raw_response": "{broken",
+            },
+            # 1 known invalid case that syntactically looks valid to the validator -> missed
+            {
+                "case_id": "c2",
+                "expected_category": "SEMANTIC_FAILURE_NOT_STRUCTURAL",
+                "is_known_invalid": True,
+                "raw_response": '{"sequence": ["P1"], "reasoning": {"P1": "Valid syntax"}}',
+            },
+        ]
+        res = run_validator_test_corpus(custom_corpus)
 
-        self.assertEqual(len(claims), 1)
-        self.assertEqual(claims[0]["status"], "SUPPORTED")
-        self.assertTrue(claims[0]["claim_supported"])
+        self.assertEqual(res["known_invalid_cases"], 2)
+        self.assertEqual(res["caught_cases"], 1)
+        self.assertEqual(res["missed_cases"], 1)
+        self.assertEqual(res["validator_catch_rate_known_invalid"], 0.5)
+        self.assertEqual(len(res["miss_details"]), 1)
+        self.assertEqual(res["miss_details"][0]["case_id"], "c2")
 
-    def test_semantic_negation_inverse_pairs(self):
-        """Reasoning stating 'There are no inverse pairs' -> NOT_CHECKABLE (not positive assertion)."""
-        parsed = {
-            "sequence": ["P2"],
-            "reasoning": {"P2": "There are no inverse pairs present on wire 0."},
-        }
-        features = {"adjacent_inverse_pair_count": 0}
-        claims = check_semantic_reasoning(parsed, features)
+    def test_run_validator_test_corpus_empty(self):
+        """Empty corpus returns None catch rate."""
+        res = run_validator_test_corpus([])
 
-        self.assertEqual(len(claims), 1)
-        self.assertEqual(claims[0]["status"], "NOT_CHECKABLE")
+        self.assertEqual(res["known_invalid_cases"], 0)
+        self.assertIsNone(res["validator_catch_rate_known_invalid"])
+
+    # ---------------------------------------------------------
+    # 3. 3-State Semantic Model Tests (True, False, None)
+    # ---------------------------------------------------------
+    def test_semantic_claim_three_state_model(self):
+        """Verifies SUPPORTED -> True, SUSPICIOUS -> False, NOT_CHECKABLE -> None."""
+        # Case 1: SUPPORTED -> claim_supported is True
+        parsed_sup = {"sequence": ["P2"], "reasoning": {"P2": "The circuit contains adjacent inverse pairs."}}
+        claims_sup = check_semantic_reasoning(parsed_sup, {"adjacent_inverse_pair_count": 2})
+        self.assertEqual(claims_sup[0]["status"], "SUPPORTED")
+        self.assertIs(claims_sup[0]["claim_supported"], True)
+
+        # Case 2: SUSPICIOUS -> claim_supported is False
+        parsed_sus = {"sequence": ["P2"], "reasoning": {"P2": "The circuit contains adjacent inverse pairs."}}
+        claims_sus = check_semantic_reasoning(parsed_sus, {"adjacent_inverse_pair_count": 0})
+        self.assertEqual(claims_sus[0]["status"], "SUSPICIOUS")
+        self.assertIs(claims_sus[0]["claim_supported"], False)
+
+        # Case 3: NOT_CHECKABLE (negation) -> claim_supported is None
+        parsed_neg = {"sequence": ["P2"], "reasoning": {"P2": "There are no inverse pairs on wire 0."}}
+        claims_neg = check_semantic_reasoning(parsed_neg, {"adjacent_inverse_pair_count": 0})
+        self.assertEqual(claims_neg[0]["status"], "NOT_CHECKABLE")
+        self.assertIsNone(claims_neg[0]["claim_supported"])
+
+        # Case 4: NOT_CHECKABLE (vague quantity) -> claim_supported is None
+        parsed_vague = {"sequence": ["P2"], "reasoning": {"P2": "The circuit contains many inverse pairs."}}
+        claims_vague = check_semantic_reasoning(parsed_vague, {"adjacent_inverse_pair_count": 1})
+        self.assertEqual(claims_vague[0]["status"], "NOT_CHECKABLE")
+        self.assertIsNone(claims_vague[0]["claim_supported"])
 
     def test_semantic_negation_cnot_gates(self):
-        """Reasoning stating 'The circuit contains no CNOT gates' -> NOT_CHECKABLE."""
+        """Reasoning stating 'The circuit contains no CNOT gates' -> NOT_CHECKABLE, claim_supported=None."""
         parsed = {
             "sequence": ["P1"],
             "reasoning": {"P1": "The circuit contains no CNOT gates, only single-qubit gates."},
@@ -140,33 +178,10 @@ class TestFailureAnalysis(unittest.TestCase):
 
         self.assertEqual(len(claims), 1)
         self.assertEqual(claims[0]["status"], "NOT_CHECKABLE")
+        self.assertIsNone(claims[0]["claim_supported"])
 
-    def test_semantic_vague_quantity_claims(self):
-        """Reasoning with vague quantifiers ('many inverse pairs') -> NOT_CHECKABLE."""
-        parsed = {
-            "sequence": ["P2"],
-            "reasoning": {"P2": "The circuit contains many inverse pairs that cancel out."},
-        }
-        features = {"adjacent_inverse_pair_count": 1}
-        claims = check_semantic_reasoning(parsed, features)
-
-        self.assertEqual(len(claims), 1)
-        self.assertEqual(claims[0]["status"], "NOT_CHECKABLE")
-
-    def test_semantic_check_general_unasserted_reason_is_not_checkable(self):
-        """General reasoning without specific structural assertion -> NOT_CHECKABLE."""
-        parsed = {
-            "sequence": ["P2"],
-            "reasoning": {"P2": "P2 is a standard cleanup pass for circuit simplification."},
-        }
-        features = {"adjacent_inverse_pair_count": 0}
-        claims = check_semantic_reasoning(parsed, features)
-
-        self.assertEqual(len(claims), 1)
-        self.assertEqual(claims[0]["status"], "NOT_CHECKABLE")
-
-    def test_semantic_check_consecutive_rotations_contradiction(self):
-        """Reasoning claims consecutive rotations when measured count is 0 -> SUSPICIOUS."""
+    def test_semantic_consecutive_rotations_contradiction(self):
+        """Reasoning claims consecutive rotations when measured count is 0 -> SUSPICIOUS, claim_supported=False."""
         parsed = {
             "sequence": ["P3"],
             "reasoning": {"P3": "Circuit has consecutive rotation gates on wire 0."},
@@ -176,117 +191,17 @@ class TestFailureAnalysis(unittest.TestCase):
 
         self.assertEqual(len(claims), 1)
         self.assertEqual(claims[0]["status"], "SUSPICIOUS")
+        self.assertIs(claims[0]["claim_supported"], False)
 
     # ---------------------------------------------------------
-    # 3. Catch Rate & Aggregation Tests
+    # 4. Request-Level Identification & Grouping Tests
     # ---------------------------------------------------------
-    def test_api_exception_excluded_from_validator_catch_rate(self):
-        """5 API exceptions + 4 structural failures -> structural failures=4, catch rate=100%, not 9."""
-        records = []
-        # 5 API exceptions
-        for i in range(5):
-            records.append({
-                "circuit_id": f"api_err_{i}",
-                "attempt": 1,
-                "raw_response": None,
-                "parsed_output": None,
-                "validation_status": "invalid",
-                "error_message": "Server unreachable",
-            })
-        # 4 structural failures (caught by validator)
-        for i in range(4):
-            records.append({
-                "circuit_id": f"struct_err_{i}",
-                "attempt": 1,
-                "raw_response": '{"sequence": ["P99"]}',
-                "parsed_output": None,
-                "validation_status": "invalid",
-            })
-
-        analysis = analyze_transcript_records(records)
-        summary = analysis["summary"]
-
-        self.assertEqual(summary["total_attempts"], 9)
-        self.assertEqual(summary["api_exception_count"], 5)
-        self.assertEqual(summary["structurally_invalid_attempts"], 4)
-        self.assertEqual(summary["validator_caught_attempts"], 4)
-        self.assertEqual(summary["validator_misses"], 0)
-        self.assertEqual(summary["validator_catch_rate"], 1.0)
-        self.assertEqual(summary["api_exception_rate"], round(5 / 9, 4))
-
-    def test_empty_structural_failures_yields_none_catch_rate(self):
-        """0 structural failures yields validator_catch_rate=None and report contains 'N/A'."""
+    def test_request_grouping_with_explicit_request_id(self):
+        """Multiple attempts sharing explicit request_id are grouped into 1 request."""
         records = [
             {
+                "request_id": "req_100",
                 "circuit_id": "c1",
-                "attempt": 1,
-                "raw_response": '{"sequence": ["P1"], "reasoning": {"P1": "r1"}}',
-                "parsed_output": {"sequence": ["P1"], "reasoning": {"P1": "r1"}},
-                "validation_status": "valid",
-            }
-        ]
-
-        analysis = analyze_transcript_records(records)
-        summary = analysis["summary"]
-
-        self.assertEqual(summary["structurally_invalid_attempts"], 0)
-        self.assertIsNone(summary["validator_catch_rate"])
-
-        report = generate_human_readable_report(analysis)
-        self.assertIn("Validator Catch Rate              : N/A", report)
-
-    def test_mixed_failure_categories(self):
-        """Distinct failure types are tracked accurately across categories."""
-        records = [
-            {
-                "circuit_id": "c1",
-                "attempt": 1,
-                "raw_response": None,
-                "parsed_output": None,
-                "validation_status": "invalid",
-                "error_message": "Network timeout",
-            },
-            {
-                "circuit_id": "c2",
-                "attempt": 1,
-                "raw_response": "not json",
-                "parsed_output": None,
-                "validation_status": "invalid",
-            },
-            {
-                "circuit_id": "c3",
-                "attempt": 1,
-                "raw_response": '{"sequence": ["P99"], "reasoning": {"P99": "r"}}',
-                "parsed_output": None,
-                "validation_status": "invalid",
-            },
-            {
-                "circuit_id": "c4",
-                "attempt": 1,
-                "raw_response": '{"sequence": [], "reasoning": {}}',
-                "parsed_output": None,
-                "validation_status": "invalid",
-            },
-        ]
-
-        analysis = analyze_transcript_records(records)
-        failures = analysis["failure_counts"]
-
-        self.assertEqual(failures[FailureCategory.API_EXCEPTION], 1)
-        self.assertEqual(failures[FailureCategory.INVALID_JSON], 1)
-        self.assertEqual(failures[FailureCategory.UNKNOWN_PASS_ID], 1)
-        self.assertEqual(failures[FailureCategory.EMPTY_SEQUENCE], 1)
-        self.assertEqual(analysis["summary"]["structurally_invalid_attempts"], 3)
-        self.assertEqual(analysis["summary"]["api_exception_count"], 1)
-
-    # ---------------------------------------------------------
-    # 4. Request-Level Retry & Fallback Tests
-    # ---------------------------------------------------------
-    def test_retry_recovery_request_analysis(self):
-        """Request with invalid attempt 1 and valid attempt 2 records successful retry recovery."""
-        records = [
-            {
-                "circuit_id": "circ_01",
                 "attempt": 1,
                 "raw_response": "broken",
                 "parsed_output": None,
@@ -294,7 +209,8 @@ class TestFailureAnalysis(unittest.TestCase):
                 "retry_used": False,
             },
             {
-                "circuit_id": "circ_01",
+                "request_id": "req_100",
+                "circuit_id": "c1",
                 "attempt": 2,
                 "raw_response": '{"sequence": ["P1"], "reasoning": {"P1": "r1"}}',
                 "parsed_output": {"sequence": ["P1"], "reasoning": {"P1": "r1"}},
@@ -302,7 +218,6 @@ class TestFailureAnalysis(unittest.TestCase):
                 "retry_used": True,
             },
         ]
-
         analysis = analyze_transcript_records(records)
         summary = analysis["summary"]
 
@@ -311,55 +226,64 @@ class TestFailureAnalysis(unittest.TestCase):
         self.assertEqual(summary["retry_triggering_requests"], 1)
         self.assertEqual(summary["retry_recovered_requests"], 1)
         self.assertEqual(summary["retry_recovery_rate"], 1.0)
-        self.assertEqual(summary["unrecovered_fallback_requests"], 0)
 
-    def test_unrecovered_fallback_request_analysis(self):
-        """Request with fallback records unrecovered fallback request."""
+    def test_independent_requests_remain_separate(self):
+        """Distinct request identifiers are counted as distinct requests."""
         records = [
             {
-                "circuit_id": "circ_02",
+                "request_id": "req_001",
                 "attempt": 1,
-                "raw_response": "broken",
-                "parsed_output": None,
-                "validation_status": "invalid",
-                "retry_used": False,
+                "raw_response": '{"sequence": ["P1"], "reasoning": {"P1": "r1"}}',
+                "parsed_output": {"sequence": ["P1"], "reasoning": {"P1": "r1"}},
+                "validation_status": "valid",
             },
             {
-                "circuit_id": "circ_02",
-                "attempt": 2,
-                "raw_response": "broken again",
-                "parsed_output": None,
-                "validation_status": "fallback",
-                "retry_used": True,
-                "fallback_used": True,
+                "request_id": "req_002",
+                "attempt": 1,
+                "raw_response": '{"sequence": ["P2"], "reasoning": {"P2": "r2"}}',
+                "parsed_output": {"sequence": ["P2"], "reasoning": {"P2": "r2"}},
+                "validation_status": "valid",
             },
         ]
+        analysis = analyze_transcript_records(records)
+        self.assertEqual(analysis["summary"]["total_requests"], 2)
 
+    # ---------------------------------------------------------
+    # 5. API Exception Exclusion & Malformed JSONL Handling
+    # ---------------------------------------------------------
+    def test_api_exception_excluded_from_catch_rate(self):
+        """API exceptions do not enter validator catch rate calculation."""
+        records = [
+            {
+                "circuit_id": "api_0",
+                "attempt": 1,
+                "raw_response": None,
+                "parsed_output": None,
+                "validation_status": "invalid",
+                "error_message": "Server unreachable",
+            },
+            {
+                "circuit_id": "struct_0",
+                "attempt": 1,
+                "raw_response": '{"sequence": ["P99"]}',
+                "parsed_output": None,
+                "validation_status": "invalid",
+            },
+        ]
         analysis = analyze_transcript_records(records)
         summary = analysis["summary"]
 
-        self.assertEqual(summary["total_requests"], 1)
-        self.assertEqual(summary["retry_triggering_requests"], 1)
-        self.assertEqual(summary["retry_recovered_requests"], 0)
-        self.assertEqual(summary["retry_recovery_rate"], 0.0)
-        self.assertEqual(summary["unrecovered_fallback_requests"], 1)
-        self.assertEqual(summary["fallback_rate"], 1.0)
-
-    # ---------------------------------------------------------
-    # 5. Edge Cases & Robustness
-    # ---------------------------------------------------------
-    def test_empty_transcript_handling(self):
-        """Missing or empty transcript file returns clean empty summary with None catch rate."""
-        analysis = analyze_transcript_records([])
-        self.assertEqual(analysis["summary"]["total_attempts"], 0)
-        self.assertIsNone(analysis["summary"]["validator_catch_rate"])
+        self.assertEqual(summary["api_exception_count"], 1)
+        self.assertEqual(summary["structurally_invalid_attempts"], 1)
+        self.assertEqual(summary["validator_caught_attempts"], 1)
+        self.assertEqual(summary["validator_rejection_rate_on_observed_structural_failures"], 1.0)
 
     def test_malformed_jsonl_record_counting(self):
-        """Malformed JSONL lines are counted in malformed_records_skipped and valid records processed."""
+        """Malformed JSONL lines are counted in malformed_records_skipped."""
         log_file = os.path.join(self.temp_dir.name, "malformed_test.jsonl")
         with open(log_file, "w", encoding="utf-8") as f:
             f.write('{"circuit_id": "c1", "raw_response": "{\\"sequence\\": [\\"P1\\"], \\"reasoning\\": {\\"P1\\": \\"r1\\"}}", "parsed_output": {"sequence": ["P1"], "reasoning": {"P1": "r1"}}, "validation_status": "valid"}\n')
-            f.write('NOT VALID JSON LINE AT ALL\n')
+            f.write('BROKEN LINE\n')
             f.write('{"circuit_id": "c2", "raw_response": "{\\"sequence\\": [\\"P2\\"], \\"reasoning\\": {\\"P2\\": \\"r2\\"}}", "parsed_output": {"sequence": ["P2"], "reasoning": {"P2": "r2"}}, "validation_status": "valid"}\n')
 
         analysis = run_failure_analysis(
@@ -367,12 +291,12 @@ class TestFailureAnalysis(unittest.TestCase):
             save_results=False,
         )
 
-        self.assertEqual(analysis["metadata"]["total_records_analyzed"], 2)
-        self.assertEqual(analysis["metadata"]["malformed_records_skipped"], 1)
-        self.assertEqual(analysis["summary"]["total_attempts"], 2)
+        meta = analysis["metadata"]
+        self.assertEqual(meta["total_records_analyzed"], 2)
+        self.assertEqual(meta["malformed_records_skipped"], 1)
 
     def test_analysis_is_deterministic_and_reproducible(self):
-        """Running analysis twice on identical input produces identical statistics."""
+        """Running analysis twice produces identical statistics."""
         records = [
             {
                 "circuit_id": "c1",

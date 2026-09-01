@@ -1,55 +1,54 @@
-======================================================================
+========================================================================
   M2 PHASE 3: EXPLANATION QUALITY & FAILURE ANALYSIS REPORT
-======================================================================
-Generated At              : 2026-09-01T14:37:05.660309+00:00
-Records Analyzed          : 215
+========================================================================
+Generated At              : 2026-09-01T14:44:50.747415+00:00
+Records Analyzed          : 265
 Malformed Records Skipped : 0
-Distinct Requests         : 157
+Distinct Requests         : 191
 
-----------------------------------------------------------------------
-1. ATTEMPT-LEVEL STRUCTURAL VALIDATION & CATCH RATE
-----------------------------------------------------------------------
-Total LLM Attempts                : 215
-API Exceptions (Transport Level)  : 72 (33.49%)
-Structurally Valid Attempts       : 116
-Structurally Invalid Attempts     : 27
-Validator-Caught Structural Errors: 27
+------------------------------------------------------------------------
+PART A: OBSERVED PHASE 2 TRANSCRIPT ANALYSIS
+------------------------------------------------------------------------
+Total LLM Attempts                : 265
+API Exceptions (Transport Level)  : 88 (33.21%)
+Structurally Valid Attempts       : 144
+Structurally Invalid Attempts     : 33
+Validator-Caught Structural Errors: 33
 Validator Misses (Bypassed)       : 0
-Validator Catch Rate              : 100.00%
-Overall Rejection Rate            : 46.05%
+Overall Rejection Rate            : 45.66%
 
-----------------------------------------------------------------------
-2. REQUEST-LEVEL RETRY & FALLBACK ANALYSIS
-----------------------------------------------------------------------
-Total Compilation Requests    : 157
-Retry-Triggering Requests     : 80
-Retry-Recovered Requests      : 26
-Retry Recovery Rate           : 32.50%
-Unrecovered Fallback Requests : 27
-Fallback Rate                 : 17.20%
+------------------------------------------------------------------------
+REQUEST-LEVEL RETRY & FALLBACK ANALYSIS
+------------------------------------------------------------------------
+Total Compilation Requests    : 191
+Retry-Triggering Requests     : 96
+Retry-Recovered Requests      : 30
+Retry Recovery Rate           : 31.25%
+Unrecovered Fallback Requests : 33
+Fallback Rate                 : 17.28%
 
-----------------------------------------------------------------------
-3. FAILURE TAXONOMY DISTRIBUTION
-----------------------------------------------------------------------
-  - VALID                               : 98
-  - API_EXCEPTION                       : 72
-  - SEMANTICALLY_SUSPICIOUS_REASONING   : 18
-  - UNKNOWN_PASS_ID                     : 9
-  - EMPTY_SEQUENCE                      : 9
-  - INVALID_JSON                        : 9
+------------------------------------------------------------------------
+FAILURE TAXONOMY DISTRIBUTION (OBSERVED TRANSCRIPTS)
+------------------------------------------------------------------------
+  - VALID                               : 122
+  - API_EXCEPTION                       : 88
+  - SEMANTICALLY_SUSPICIOUS_REASONING   : 22
+  - UNKNOWN_PASS_ID                     : 11
+  - EMPTY_SEQUENCE                      : 11
+  - INVALID_JSON                        : 11
 
-----------------------------------------------------------------------
-4. FEATURE-GROUNDED SEMANTIC REASONING CONSISTENCY
-----------------------------------------------------------------------
-Total Claims Evaluated        : 159
-Supported Claims              : 0
-Suspicious / Contradicted     : 27
-Not Checkable (General text)  : 132
+------------------------------------------------------------------------
+FEATURE-GROUNDED SEMANTIC REASONING CONSISTENCY
+------------------------------------------------------------------------
+Total Claims Evaluated        : 197
+Supported Claims (True)       : 0
+Suspicious / Contradicted     : 33
+Not Checkable (Null/Negated)  : 164
 Semantic Suspicion Rate       : 100.00%
 
-----------------------------------------------------------------------
-5. REPRESENTATIVE FAILURE EXAMPLES
-----------------------------------------------------------------------
+------------------------------------------------------------------------
+REPRESENTATIVE FAILURE EXAMPLES
+------------------------------------------------------------------------
 
 [API_EXCEPTION]
   Attempt 1 (Circuit: unlabeled_circuit_5):
@@ -62,10 +61,10 @@ Semantic Suspicion Rate       : 100.00%
 [UNKNOWN_PASS_ID]
   Attempt 1 (Circuit: unlabeled_circuit_10):
     Snippet: {"sequence": ["P99"], "reasoning": {"P99": "Bad"}}
-    Detail : Unknown pass ID(s): ['P99']. Allowed catalogue: {'P5', 'P2', 'P3', 'P1', 'P6', 'P4'}
+    Detail : Unknown pass ID(s): ['P99']. Allowed catalogue: {'P3', 'P2', 'P1', 'P5', 'P4', 'P6'}
   Attempt 1 (Circuit: unlabeled_circuit_30):
     Snippet: {"sequence": ["P99"], "reasoning": {"P99": "Bad"}}
-    Detail : Unknown pass ID(s): ['P99']. Allowed catalogue: {'P5', 'P2', 'P3', 'P1', 'P6', 'P4'}
+    Detail : Unknown pass ID(s): ['P99']. Allowed catalogue: {'P3', 'P2', 'P1', 'P5', 'P4', 'P6'}
 
 [EMPTY_SEQUENCE]
   Attempt 2 (Circuit: unlabeled_circuit_11):
@@ -91,11 +90,24 @@ Semantic Suspicion Rate       : 100.00%
     Snippet: {"sequence": ["P2", "P3"], "reasoning": {"P2": "Inverse pairs detected.", "P3": "Consecutive rotations detected."}}
     Detail : Contradiction with measured features
 
-======================================================================
-6. METHODOLOGY & M3 HANDOFF NOTES
-======================================================================
-- Validator Catch Rate = caught_structural_failures / all_structural_failures.
-- API_EXCEPTION events are reported separately and excluded from structural catch rate.
-- Negated claims ('no inverse pairs') and vague quantifiers ('many') are marked NOT_CHECKABLE.
-- M3 owns the final subjective/human explanation scoring and rubric.
-======================================================================
+========================================================================
+PART B: INDEPENDENT VALIDATOR CAPABILITY EXPERIMENT
+========================================================================
+Test Corpus Total Cases       : 12
+Known-Invalid Test Cases      : 10
+Known-Valid Control Cases     : 2
+Known-Invalid Cases Caught    : 10
+Known-Invalid Cases Missed    : 0
+Validator Catch Rate (Corpus) : 100.00%
+
+Interpretation: Benchmarks the real validator (llm.validator.parse_and_validate)
+across all 10 structural failure categories independently of transcript agreement.
+
+========================================================================
+PART C: METHODOLOGY & M3 HANDOFF NOTES
+========================================================================
+- Flow 1 (Transcripts): Evaluates observed Phase 2 LLM behavior and retries.
+- Flow 2 (Corpus): Measures validator_catch_rate_known_invalid on a test suite.
+- 3-State Semantic Model: SUPPORTED -> true, SUSPICIOUS -> false, NOT_CHECKABLE -> null.
+- M3 owns the final subjective/human explanation scoring rubric.
+========================================================================

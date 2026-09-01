@@ -1,12 +1,23 @@
 FILE: experiments/failure_analysis.py
-PURPOSE: Performs Phase 3 LLM failure mode categorization, validator catch-rate measurement,
-retry recovery analysis, fallback tracking, and deterministic feature-grounded semantic reasoning
-consistency checking on recorded Phase 2 interaction transcripts.
+PURPOSE: Performs Phase 3 LLM failure mode categorization, empirical transcript analysis,
+deterministic feature-grounded reasoning claim checking, and independent validator capability
+benchmarking across all 10 structural failure categories.
 
 DEPENDENCIES:
 - Internal:
     - llm/validator.py (VALID_PASSES, extract_json_text, parse_and_validate)
 - External: json, logging, os, re, datetime, collections (standard library)
+
+TWO DISTINCT FLOWS:
+1. Flow 1: Empirical Transcript Analysis
+   - Evaluates observed Phase 2 LLM behavior from results/llm_transcripts.jsonl.
+   - Separates API transport failures from structural response failures.
+   - Measures retry recovery rate and fallback rate.
+   - Checks feature-grounded semantic claims (SUPPORTED, SUSPICIOUS, NOT_CHECKABLE).
+2. Flow 2: Independent Validator Capability Experiment (DEFAULT_KNOWN_INVALID_CORPUS)
+   - Benchmarks the actual validator (llm.validator.parse_and_validate) against an independent
+     known-invalid test corpus across all 10 structural defect categories.
+   - Measures validator_catch_rate_known_invalid = caught_cases / known_invalid_cases.
 
 FAILURE TAXONOMY & PRECEDENCE:
   1. API_EXCEPTION: Raw response is None or API/network transport error reported.
@@ -24,43 +35,16 @@ FAILURE TAXONOMY & PRECEDENCE:
       contradicts measurable Phase 2 circuit features.
   13. VALID: Structurally valid output with supported or uncontradicted reasoning.
 
-KEY METRICS & FORMULAS:
-- Validator Catch Rate on Structural Failures:
-    validator_catch_rate = validator_caught_attempts / structurally_invalid_attempts
-    (Unit: ratio in [0.0, 1.0]; if structurally_invalid_attempts == 0, returns None/N/A).
-    NOTE: API_EXCEPTION events are strictly excluded from the numerator and denominator
-    because transport errors occur before the validator receives a response.
-- API Exception Rate:
-    api_exception_rate = api_exception_count / total_attempts
-- Overall Rejection Rate:
-    overall_rejection_rate = (validator_caught_attempts + api_exception_count) / total_attempts
-- Retry Recovery Rate:
-    retry_recovery_rate = retry_recovered_requests / retry_triggering_requests
-    (Measures fraction of failed first attempts that recovered on attempt 2).
-- Request Fallback Rate:
-    fallback_rate = unrecovered_fallback_requests / total_requests
-- Semantic Suspicion Rate:
-    semantic_suspicion_rate = claims_suspicious / (claims_supported + claims_suspicious)
+SEMANTIC 3-STATE MODEL:
+- SUPPORTED     -> claim_supported = true  (assertion matched measured feature > 0)
+- SUSPICIOUS    -> claim_supported = false (assertion contradicted by measured feature == 0)
+- NOT_CHECKABLE -> claim_supported = null  (negated claim, vague quantity, or general text)
 
-SEMANTIC REASONING CHECKS:
-- Feature-grounded rules check specific claims against measured circuit features:
-    - Inverse pair claims checked against adjacent_inverse_pair_count.
-    - Consecutive rotation claims checked against consecutive_rotation_count.
-    - Two-qubit/CNOT claims checked against two_qubit_gate_count and cnot_count.
-- Negation handling: Statements asserting absence (e.g. "no inverse pairs", "without CNOT")
-  are recognized and marked NOT_CHECKABLE rather than penalized.
-- Vague quantifiers: Words like "many", "several", "numerous" without numerical thresholds
-  are marked NOT_CHECKABLE.
-- No second LLM is used; checks are strictly deterministic heuristics.
-
-INPUT ROBUSTNESS:
-- Malformed JSONL lines are counted in malformed_records_skipped and valid lines continue processing.
+REQUEST IDENTIFICATION:
+- Groups attempts by explicit request_id (if present) or normalized circuit_id.
 
 OUTPUTS:
-- Machine-readable results: results/phase3_m2_failure_analysis.json
+- Machine-readable results: results/phase3_m2_failure_analysis.json (unignored for M3 handoff)
 - Human-readable report: results/phase3_m2_failure_analysis.txt
 
-USED BY:
-- Evaluation subsystem and M3 (Research & Evaluation) handoff for formal explanation scoring.
-
-STATUS: done — Phase 3 failure taxonomy, catch-rate analysis, retry metrics, and semantic checks implemented and hardened.
+STATUS: done — Phase 3 failure analysis and independent validator benchmark implemented and frozen.
