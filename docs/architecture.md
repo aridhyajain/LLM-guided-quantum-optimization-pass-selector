@@ -154,6 +154,31 @@ Metrics (`evaluation/metrics.py` — currently only gate_count and depth,
 
 ---
 
+## Documentation Requirement: Reference Files
+
+**Every code file must have a matching `.txt` reference file** under
+`docs/reference/`, mirroring the source tree structure (e.g. 
+`llm/prompt.py` → `docs/reference/llm/prompt.txt`).
+
+Each reference file must include:
+- **FILE**: path to the code file
+- **PURPOSE**: 1-2 sentences on what the file is responsible for
+- **DEPENDENCIES**: internal (other project files) and external (libraries)
+- **FUNCTIONS / CLASSES**: for each one — signature, what it does, what 
+  each input parameter expects (type/format/example), what's returned 
+  (including structure if a dict/object), side effects, and errors it 
+  can raise
+- **USED BY**: which other files call into this one
+- **STATUS**: implemented / partial / stub, and what's missing if not done
+- **NOTES**: assumptions, known limitations, anything a teammate or another 
+  AI tool should know before modifying the file
+
+**Whenever you create or meaningfully edit a code file, create or update 
+its matching reference file in the same commit.** This is what lets any 
+team member — or a fresh AI tool session with no memory of prior work — 
+understand the whole codebase by reading `docs/reference/` without 
+opening every source file.
+
 ## Ground Rules for AI Coding Tools (Claude Code / Antigravity / Codex)
 
 If you are an AI tool picking up this repo mid-project:
@@ -168,3 +193,5 @@ If you are an AI tool picking up this repo mid-project:
    never let it directly rewrite circuit code.
 6. Update the "Current Implementation Status" checklist above after 
    completing any task.
+7. Create/update the matching `docs/reference/` `.txt` file for any code 
+   file you create or edit (see "Documentation Requirement" above).

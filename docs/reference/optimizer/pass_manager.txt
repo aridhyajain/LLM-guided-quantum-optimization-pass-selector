@@ -1,0 +1,43 @@
+FILE: optimizer/pass_manager.py
+PURPOSE: Executes a validated sequence of optimization passes on a
+circuit, in order. This is the "Compiler = Executor" half of the core
+design principle in docs/architecture.md — it only runs passes that
+have already been chosen and validated elsewhere; it makes no decisions
+itself.
+
+DEPENDENCIES:
+- Internal: expects a `pass_registry` dict mapping pass IDs to callables
+  (the callables will live in passes/, once implemented)
+- External: implicitly expects a Qiskit-like circuit object passed
+  through each pass function
+
+CLASSES:
+  PassManager
+    __init__(self, pass_registry: dict[str, Callable])
+      - Input: `pass_registry` — dict mapping pass ID (e.g. "P1") to a
+        function that takes a circuit and returns a modified circuit
+      - Stores the registry for later use in .run()
+
+    run(self, circuit, sequence: list[str]) -> circuit
+      - Applies each pass in `sequence`, in order, to `circuit`.
+      - Input: `circuit` — a Qiskit-like circuit object;
+                `sequence` — validated list of pass IDs, e.g. from
+                llm/validator.py or evaluation/baseline.py's FIXED_SEQUENCE
+      - Output: the circuit after all passes have been applied in order
+      - Side effects: none beyond transforming the circuit object
+        (does not mutate in place unless the individual pass functions do)
+      - Errors: will raise KeyError if `sequence` contains a pass ID not
+        present in `pass_registry` — this should never happen if the
+        sequence was validated first via llm/validator.py
+
+USED BY: intended to be called from main.py / the experiment harness,
+once passed a real pass_registry built from passes/__init__.py
+
+STATUS: structurally complete for the simple "run passes in order" case,
+but currently untestable — passes/__init__.py has no registered passes
+yet (empty). No error handling for individual pass failures (Phase 2
+roadmap item: passes should fail gracefully, not crash the whole run).
+
+NOTES: This class deliberately does not validate anything — validation
+is llm/validator.py's job, execution is this file's job. Keep that
+separation; don't add pass-ID validation logic here.

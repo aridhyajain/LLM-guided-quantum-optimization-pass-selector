@@ -1,0 +1,40 @@
+FILE: llm/validator.py
+PURPOSE: Validates that the LLM's returned pass sequence is well-formed
+and only contains known pass IDs, before anything gets executed. This
+is the safeguard against LLM hallucination discussed throughout the
+project's motivation (see docs/architecture.md, QuTuner findings).
+
+DEPENDENCIES:
+- Internal: none
+- External: none
+
+CONSTANTS:
+  VALID_PASSES: set[str]
+    - The known valid pass IDs: {"P1", "P2", "P3", "P4", "P5", "P6"}
+
+FUNCTIONS:
+  validate_sequence(sequence) -> tuple[bool, str]
+    - Checks that `sequence` is a non-empty list containing only known
+      pass IDs.
+    - Input: `sequence` — expected list[str], e.g. ["P2", "P3", "P1"]
+    - Output: (is_valid: bool, message: str)
+        - (True, "Valid pass sequence.") if valid
+        - (False, <reason>) if not a list, empty, or contains unknown IDs
+    - Side effects: none
+    - Errors: none raised — always returns a tuple, never throws
+
+USED BY: intended to be called right after parsing the LLM's JSON
+response, before optimizer/pass_manager.py executes anything.
+
+STATUS: partial — validates pass IDs only. Per docs/architecture.md,
+still needs to also validate that `reasoning` dict keys match `sequence`
+entries, and reject malformed JSON before this function is even reached
+(that's a separate parsing-layer concern, likely in the not-yet-built
+llm/client.py).
+
+NOTES: This is one of the most important files in the project — it's
+the direct counter to the specific failure mode QuTuner's authors
+identified in naive LLM-based pass selection (sequences that fail to
+compile / are invalid). Keep this strict; do not loosen validation to
+"make things work" — a rejected sequence falling back to the baseline
+order is the correct behavior, not a bug to route around.

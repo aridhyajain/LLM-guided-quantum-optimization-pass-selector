@@ -1,0 +1,26 @@
+FILE: evaluation/baseline.py
+PURPOSE: Defines the fixed pass order used as a baseline comparison
+against the LLM-selected sequence.
+
+DEPENDENCIES:
+- Internal: none
+- External: none
+
+FUNCTIONS: none — this file only defines a constant
+
+CONSTANTS:
+  FIXED_SEQUENCE: list[str]
+    - The default, hardcoded order in which all six passes are applied:
+      ["P1", "P2", "P3", "P4", "P5", "P6"]
+    - Used as the "fixed pipeline" arm of the comparison experiments.
+
+USED BY: intended to be imported by the experiment harness in
+experiments/ (Phase 1, M3) to run the fixed-order comparison arm.
+
+STATUS: stub — constant exists, but nothing currently consumes it.
+
+NOTES: Per docs/roadmap.md Phase 2, a second baseline arm (Qiskit's own
+O2/O3 optimization level) should be added alongside this one — that
+will likely live in a separate file/function, not appended here, since
+it's a fundamentally different kind of baseline (an external compiler
+setting, not our own pass sequence).

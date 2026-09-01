@@ -1,0 +1,30 @@
+FILE: evaluation/metrics.py
+PURPOSE: Compute measurable metrics on a (optimized or original) circuit,
+used to compare the LLM-selected sequence against baselines.
+
+DEPENDENCIES:
+- Internal: none currently
+- External: implicitly expects a Qiskit-like circuit object
+
+FUNCTIONS:
+  circuit_metrics(circuit) -> dict
+    - Computes basic quality metrics for a circuit.
+    - Input: `circuit` — expected to be a qiskit.QuantumCircuit
+    - Output: dict with keys:
+        "gate_count": int — total number of gate operations
+        "depth": int — circuit depth
+    - Side effects: none
+    - Errors: will raise AttributeError if `circuit` doesn't expose
+      .data or .depth()
+
+USED BY: intended to be called by the experiment harness in experiments/
+to compare original vs. fixed-baseline vs. LLM-selected circuits.
+
+STATUS: partial — only gate_count and depth implemented. Per
+docs/roadmap.md Phase 1 (M3), needs: two-qubit/CNOT gate count and
+runtime. Phase 3 will add explanation-consistency scoring, likely as a
+separate function in this file or a new evaluation/explanation.py.
+
+NOTES: Keep dict keys stable — any results-comparison/plotting code
+built on top of this (experiments/, results/) will depend on these
+exact key names.

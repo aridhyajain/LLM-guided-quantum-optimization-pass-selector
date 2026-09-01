@@ -1,0 +1,34 @@
+FILE: analyzer/feature_extractor.py
+PURPOSE: Extract measurable structural features from a quantum circuit,
+to be handed to the LLM prompt so it can make an informed pass-ordering
+decision.
+
+DEPENDENCIES:
+- Internal: none currently (should take a qiskit.QuantumCircuit as input
+  once wired into the real pipeline)
+- External: implicitly expects a Qiskit-like circuit object (duck-typed,
+  not yet imported/enforced)
+
+FUNCTIONS:
+  extract_features(circuit) -> dict
+    - Computes basic structural stats about a circuit.
+    - Input: `circuit` — expected to be a qiskit.QuantumCircuit (or
+      anything exposing .num_qubits, .data, .depth())
+    - Output: dict with keys:
+        "qubits": int — number of qubits
+        "gate_count": int — total number of gate operations
+        "circuit_depth": int — circuit depth
+    - Side effects: none
+    - Errors: will raise AttributeError if `circuit` doesn't expose the
+      expected attributes/methods
+
+USED BY: intended to be called by main.py before building the LLM prompt
+(llm/prompt.py expects a `features` dict matching this shape)
+
+STATUS: partial — only 3 basic features implemented. Per docs/roadmap.md
+Phase 2, this needs: CNOT/two-qubit gate count, gate-type histogram,
+inverse-pair count, consecutive-rotation count, parallelism/depth ratio.
+
+NOTES: Keep the returned dict's keys stable once llm/prompt.py starts
+consuming them — a key rename here silently breaks prompt construction
+downstream with no error, just a worse prompt.

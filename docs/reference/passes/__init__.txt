@@ -1,0 +1,28 @@
+FILE: passes/__init__.py
+PURPOSE: Will hold the six optimization pass implementations and export
+a `pass_registry` dict mapping pass ID -> callable, for use by
+optimizer/pass_manager.py.
+
+DEPENDENCIES:
+- Internal: none yet
+- External: none yet (will depend on qiskit.transpiler.passes per
+  docs/architecture.md — wrap existing Qiskit passes where possible,
+  don't reimplement gate-cancellation/merging logic by hand)
+
+FUNCTIONS: none yet
+
+USED BY: optimizer/pass_manager.py expects a pass_registry dict built
+from this module
+
+STATUS: empty stub — none of the six passes (P1-P6) are implemented.
+This is the single biggest open item blocking Phase 1 completion.
+
+NOTES: Per docs/roadmap.md:
+  Phase 1 (M1): implement P1 (Redundant Gate Removal), P2 (Inverse Gate
+    Cancellation), P3 (Rotation Gate Merging)
+  Phase 2 (M1): implement P4 (Gate Pattern Simplification), P5 (Circuit
+    Depth Reduction), P6 (Unnecessary Operation Removal), plus
+    equivalence checking to confirm optimized circuits are functionally
+    identical to originals.
+Each pass function should have signature: pass_fn(circuit) -> circuit,
+matching what optimizer/pass_manager.py expects to call.
