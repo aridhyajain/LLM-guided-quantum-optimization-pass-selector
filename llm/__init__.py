@@ -1,4 +1,4 @@
-"""LLM pass selection, prompt generation, validation, and client module."""
+"""LLM pass selection, prompt generation, validation, logging, and client module."""
 
 from llm.client import (
     BASELINE_REASONING,
@@ -7,6 +7,7 @@ from llm.client import (
     get_baseline_fallback,
     select_passes,
 )
+from llm.logger import LLMLogger, log_llm_interaction
 from llm.prompt import PASS_CATALOGUE, SYSTEM_PROMPT, build_prompt
 from llm.validator import (
     VALID_PASSES,
@@ -28,6 +29,8 @@ __all__ = [
     "extract_json_text",
     "parse_and_validate",
     "get_baseline_fallback",
+    "LLMLogger",
+    "log_llm_interaction",
     "LLMClient",
     "select_passes",
 ]

@@ -1,34 +1,54 @@
 FILE: analyzer/feature_extractor.py
-PURPOSE: Extract measurable structural features from a quantum circuit,
-to be handed to the LLM prompt so it can make an informed pass-ordering
+PURPOSE: Extract measurable structural features from a Qiskit quantum circuit,
+to be handed to the LLM prompt so it can make an informed, evidence-based pass-ordering
 decision.
 
 DEPENDENCIES:
-- Internal: none currently (should take a qiskit.QuantumCircuit as input
-  once wired into the real pipeline)
-- External: implicitly expects a Qiskit-like circuit object (duck-typed,
-  not yet imported/enforced)
+- Internal: none
+- External: math (standard library); duck-typed compatibility with qiskit.QuantumCircuit
 
 FUNCTIONS:
   extract_features(circuit) -> dict
-    - Computes basic structural stats about a circuit.
-    - Input: `circuit` — expected to be a qiskit.QuantumCircuit (or
-      anything exposing .num_qubits, .data, .depth())
+    - Computes full structural metrics about a quantum circuit.
+    - Input: `circuit` — expected to be a qiskit.QuantumCircuit (or compatible mock
+      circuit exposing num_qubits, data, depth())
     - Output: dict with keys:
-        "qubits": int — number of qubits
+        "qubits": int — total number of qubits
         "gate_count": int — total number of gate operations
-        "circuit_depth": int — circuit depth
+        "circuit_depth": int — circuit depth along critical path
+        "two_qubit_gate_count": int — number of operations acting on 2 qubits
+        "cnot_count": int — number of CX/CNOT operations
+        "gate_type_histogram": dict[str, int] — frequency breakdown by gate name
+        "adjacent_inverse_pair_count": int — count of adjacent cancellable inverse pairs
+        "consecutive_rotation_count": int — count of adjacent 1-qubit rotation gates
+        "parallelism_ratio": float — gate_count / circuit_depth (0.0 if depth is 0)
     - Side effects: none
-    - Errors: will raise AttributeError if `circuit` doesn't expose the
-      expected attributes/methods
+    - Errors: none — gracefully handles empty circuits, zero-depth circuits, and missing fields
 
-USED BY: intended to be called by main.py before building the LLM prompt
-(llm/prompt.py expects a `features` dict matching this shape)
+FEATURE DEFINITIONS:
+- Two-Qubit / CNOT count:
+    Count of instructions with 2 qubits. Identifies entangling workload.
+- Gate-Type Histogram:
+    Mapping of normalized lowercase gate names to their total counts across the circuit.
+- Adjacent Inverse Pairs:
+    Count of immediately adjacent operations on the same qubit wire(s) that cancel out.
+    Includes 1-qubit self-inverses (H-H, X-X, Y-Y, Z-Z), conjugate pairs (S-Sdg, T-Tdg),
+    parameterized rotation inverses (e.g. RZ(θ)/RZ(-θ) where angles sum to 0 mod 2π),
+    and 2-qubit self-inverses (CX-CX, SWAP-SWAP on matching control/target qubits).
+    Provides direct heuristic evidence for P2 (Inverse Gate Cancellation).
+- Consecutive Rotations:
+    Count of adjacent 1-qubit parameterized or phase rotation gates (rx, ry, rz, p, u1,
+    u2, u3, u, r, phase, t, tdg, s, sdg) on the same qubit wire.
+    Provides direct heuristic evidence for P3 (Rotation Gate Merging).
+- Parallelism Ratio:
+    Calculated as gate_count / circuit_depth when depth > 0 (otherwise 0.0).
+    Represents average gate density per circuit depth layer.
 
-STATUS: partial — only 3 basic features implemented. Per docs/roadmap.md
-Phase 2, this needs: CNOT/two-qubit gate count, gate-type histogram,
-inverse-pair count, consecutive-rotation count, parallelism/depth ratio.
+USED BY:
+- main.py (before building the LLM prompt)
+- experiments/determinism.py
 
-NOTES: Keep the returned dict's keys stable once llm/prompt.py starts
-consuming them — a key rename here silently breaks prompt construction
-downstream with no error, just a worse prompt.
+STATUS: done — all Phase 1 and Phase 2 structural metrics implemented and verified.
+
+NOTES: All returned dictionary values are JSON-serializable standard Python types.
+Qiskit QuantumCircuit serves as the Quantum IR.

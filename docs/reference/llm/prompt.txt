@@ -1,11 +1,11 @@
 FILE: llm/prompt.py
-PURPOSE: Builds the prompt string sent to the LLM, describing circuit
-features and the available pass catalogue, and instructing it to return
-a structured pass sequence with reasoning.
+PURPOSE: Builds the feature-aware prompt string sent to the LLM, describing measured
+circuit features, compiler evidence mappings, and the available pass catalogue, and
+instructing it to return a structured pass sequence with reasoning.
 
 DEPENDENCIES:
 - Internal: expects a `features` dict shaped like the output of
-  analyzer/feature_extractor.py's extract_features() (or richer dictionaries)
+  analyzer/feature_extractor.py's extract_features()
 - External: json (standard library)
 
 CONSTANTS:
@@ -18,19 +18,23 @@ CONSTANTS:
 FUNCTIONS:
   build_prompt(features: dict) -> str
     - Formats a comprehensive prompt instructing the LLM to select/order passes.
-    - Input: `features` — arbitrary dict from extract_features() or future Phase 2
-      feature extractors (e.g. qubits, gate_count, circuit_depth, CNOT count, etc.)
-    - Output: a single formatted prompt string containing input features, pass
-      catalogue, task instructions, JSON schema contract, and constraint rules
+    - Explains the compiler evidence provided by measured features:
+        - two_qubit_gate_count / cnot_count (entanglement density)
+        - gate_type_histogram (gate variety)
+        - adjacent_inverse_pair_count (evidence for P2 Inverse Cancellation)
+        - consecutive_rotation_count (evidence for P3 Rotation Merging)
+        - parallelism_ratio (evidence for P5 Depth Reduction)
+    - Input: `features` — arbitrary dict from extract_features()
+    - Output: a single formatted prompt string containing measured features, evidence
+      guidelines, pass catalogue, task instructions, JSON schema contract, and constraint rules
     - Side effects: none — does NOT call any LLM API, just builds text
     - Errors: none
 
 USED BY: llm/client.py (select_passes)
 
-STATUS: done — prompt text formats arbitrary feature dictionaries, enforces
-strict JSON schema contract matching {"sequence": [...], "reasoning": {...}},
-includes pass catalogue P1-P6, and specifies constraints against hallucination.
+STATUS: done — prompt text incorporates Phase 2 rich feature definitions and compiler
+evidence guidelines, enforces strict JSON schema contract matching {"sequence": [...], "reasoning": {...}},
+and includes explicit guardrails against hallucinating unmeasured circuit facts.
 
 NOTES: Per architecture.md, the LLM must NEVER be asked to modify the
-circuit directly — only select/order/explain. This file respects that constraint
-("Do not modify or rewrite the circuit directly" is explicitly in the prompt text).
+circuit directly — only select/order/explain.

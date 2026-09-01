@@ -120,15 +120,14 @@ Metrics (`evaluation/metrics.py` — currently only gate_count and depth,
 - [x] Prompt template (`llm/prompt.py`)
 - [x] Basic validator & comprehensive schema validator (`llm/validator.py`)
 - [x] Pass manager execution loop (`optimizer/pass_manager.py`)
-- [x] Actual LLM API integration with retry & fallback (`llm/client.py`)
+- [x] Actual LLM API integration with retry, fallback & logging (`llm/client.py`, `llm/logger.py`)
 - [ ] Six passes implemented (`passes/` is empty)
-- [ ] Full feature extraction (only qubits/gate_count/depth so far — needs 
-      CNOT count, gate-type histogram, parallelism/adjacency info)
+- [x] Full feature extraction with 2-qubit count, histogram, inverse pairs, rotation runs, and parallelism ratio (`analyzer/feature_extractor.py`)
 - [ ] Full metrics (only gate_count/depth so far — needs two-qubit count, 
       runtime, explanation consistency scoring)
 - [x] Lexer/parser decision — confirmed with team NOT to hand-roll; use Qiskit's native QASM loader (`lark` removed from `requirements.txt`)
-- [x] LLM unit test suite (`tests/test_llm_*.py`)
-- [ ] Experiment scripts (`experiments/` is empty)
+- [x] LLM unit test suite (`tests/test_llm_*.py`, `tests/test_feature_extractor.py`, `tests/test_determinism.py`)
+- [x] Determinism experiment framework (`experiments/determinism.py`)
 
 ---
 

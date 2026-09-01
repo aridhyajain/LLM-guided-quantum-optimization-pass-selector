@@ -42,24 +42,34 @@ class TestLLMPrompt(unittest.TestCase):
         self.assertIn("Do not modify or rewrite the circuit directly", prompt)
         self.assertIn("Do not invent new pass IDs", prompt)
         self.assertIn("Do not include duplicate pass IDs", prompt)
+        self.assertIn("do not assume, exaggerate, or invent", prompt)
 
-    def test_prompt_handles_arbitrary_future_features(self):
-        """Prompt gracefully handles rich feature dictionaries (Phase 2 readiness)."""
+    def test_prompt_handles_rich_phase2_features_and_evidence(self):
+        """Prompt formats Phase 2 feature metrics and explains compiler evidence."""
         rich_features = {
             "qubits": 5,
             "gate_count": 42,
             "circuit_depth": 18,
+            "two_qubit_gate_count": 12,
             "cnot_count": 12,
-            "inverse_pair_count": 4,
-            "rotation_count": 8,
-            "parallelism_ratio": 0.65,
-            "gate_histogram": {"cx": 12, "rz": 8, "h": 10, "x": 12},
+            "gate_type_histogram": {"cx": 12, "rz": 8, "h": 10, "x": 12},
+            "adjacent_inverse_pair_count": 4,
+            "consecutive_rotation_count": 8,
+            "parallelism_ratio": 2.3333,
         }
         prompt = build_prompt(rich_features)
 
         self.assertIn('"cnot_count": 12', prompt)
-        self.assertIn('"inverse_pair_count": 4', prompt)
-        self.assertIn('"gate_histogram"', prompt)
+        self.assertIn('"adjacent_inverse_pair_count": 4', prompt)
+        self.assertIn('"consecutive_rotation_count": 8', prompt)
+        self.assertIn('"parallelism_ratio": 2.3333', prompt)
+        self.assertIn('"gate_type_histogram"', prompt)
+
+        # Check that evidence guidelines are present
+        self.assertIn("FEATURE DEFINITIONS & COMPILER EVIDENCE", prompt)
+        self.assertIn("P2 (Inverse Gate Cancellation)", prompt)
+        self.assertIn("P3 (Rotation Gate Merging)", prompt)
+        self.assertIn("P5 (Circuit Depth Reduction)", prompt)
 
     def test_system_prompt_content(self):
         """SYSTEM_PROMPT is a non-empty string defining planner persona."""
