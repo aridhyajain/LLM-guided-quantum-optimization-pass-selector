@@ -1,0 +1,47 @@
+FILE: parser/__init__.py
+PURPOSE: Thin wrapper around Qiskit's native OpenQASM 2.0 loader. Per
+docs/architecture.md, this project does NOT hand-roll a lexer/parser —
+Qiskit already parses OpenQASM 2.0 correctly and produces a
+qiskit.QuantumCircuit directly, which serves as this project's Quantum IR
+(see ir/__init__.py). This module exists so the rest of the pipeline
+imports `parser.load_qasm(...)` instead of reaching into `qiskit.qasm2`
+directly everywhere.
+
+DEPENDENCIES:
+- Internal: none
+- External: qiskit (`qiskit.qasm2`, `qiskit.circuit.QuantumCircuit`)
+
+FUNCTIONS:
+  load_qasm(path) -> QuantumCircuit
+    - Parses an OpenQASM 2.0 file into a QuantumCircuit.
+    - Input: `path` — str or pathlib.Path to a .qasm file, e.g.
+      "input/example.qasm"
+    - Output: qiskit.circuit.QuantumCircuit parsed from the file
+    - Side effects: reads from disk
+    - Errors:
+        FileNotFoundError — if `path` does not exist (checked explicitly
+          before calling into Qiskit, for a clearer error message)
+        qiskit.qasm2.exceptions.QASM2ParseError — if the file content is
+          not valid OpenQASM 2.0
+
+  load_qasm_string(qasm_str) -> QuantumCircuit
+    - Parses OpenQASM 2.0 source held in a string into a QuantumCircuit.
+    - Input: `qasm_str` — str, OpenQASM 2.0 source code
+    - Output: qiskit.circuit.QuantumCircuit parsed from the string
+    - Side effects: none
+    - Errors: qiskit.qasm2.exceptions.QASM2ParseError — if the source is
+      not valid OpenQASM 2.0
+
+USED BY: intended to be called from main.py / experiment scripts /
+tests/test_passes.py to load circuits from input/ before feature
+extraction, LLM prompting, and pass execution.
+
+STATUS: implemented — covers the OpenQASM 2.0 path used by
+input/example.qasm. OpenQASM 3.0 support (`qiskit.qasm3.load`) is not
+wired in; add a parallel `load_qasm3` function if/when a 3.0 input circuit
+is needed.
+
+NOTES: Deliberately thin — no validation beyond existence-checking the
+file path. Any circuit-shape validation belongs in ir/ or analyzer/, not
+here. Do not add hand-written QASM tokenizing/parsing logic to this
+module; that contradicts the settled architecture decision.

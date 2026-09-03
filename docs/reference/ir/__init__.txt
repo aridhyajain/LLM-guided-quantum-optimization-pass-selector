@@ -1,0 +1,38 @@
+FILE: ir/__init__.py
+PURPOSE: Defines this project's Quantum IR. Per docs/architecture.md, no
+custom IR class is built — a qiskit.QuantumCircuit object (as produced by
+parser.load_qasm) serves directly as the IR. This module re-exports that
+type under a project-local name (`QuantumIR`) for import clarity, plus a
+small validation helper.
+
+DEPENDENCIES:
+- Internal: none
+- External: qiskit (`qiskit.circuit.QuantumCircuit`)
+
+CONSTANTS:
+  QuantumIR
+    - Type alias: `QuantumIR = qiskit.circuit.QuantumCircuit`. Import this
+      instead of QuantumCircuit directly when the intent is "this is our
+      IR type," to keep call sites self-documenting.
+
+FUNCTIONS:
+  is_valid_ir(obj) -> bool
+    - Checks whether `obj` is a valid Quantum IR object.
+    - Input: `obj` — any object
+    - Output: True if `obj` is a qiskit.circuit.QuantumCircuit instance,
+      else False
+    - Side effects: none
+    - Errors: none raised — always returns a bool
+
+USED BY: available to any module that wants to type-hint against
+`ir.QuantumIR` or sanity-check an object before running it through
+analyzer/ or passes/. Not currently called anywhere (optional guard).
+
+STATUS: implemented — matches the architecture decision that
+QuantumCircuit itself is the IR; there is no separate IR class to build.
+
+NOTES: Do not add a custom IR class/dataclass here — that would
+contradict the settled "QuantumCircuit is the IR" decision in
+docs/architecture.md. If a future phase needs IR-level metadata beyond
+what QuantumCircuit exposes, prefer extending analyzer/feature_extractor.py
+(computed features) over wrapping/subclassing QuantumCircuit.

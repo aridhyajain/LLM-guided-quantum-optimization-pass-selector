@@ -1,0 +1,40 @@
+FILE: passes/inverse_cancellation.py
+PURPOSE: Implements P2 (Inverse Gate Cancellation) by wrapping Qiskit's
+built-in InverseCancellation pass, per docs/architecture.md's explicit
+instruction: "Qiskit has InverseCancellation built in — wrap it, don't
+reimplement."
+
+DEPENDENCIES:
+- Internal: none
+- External: qiskit (`qiskit.circuit.QuantumCircuit`, `qiskit.transpiler.
+  PassManager`, `qiskit.transpiler.passes.InverseCancellation`)
+
+FUNCTIONS:
+  cancel_inverse_gates(circuit) -> QuantumCircuit
+    - Runs Qiskit's InverseCancellation pass with no explicit
+      `gates_to_cancel`, so Qiskit's own defaults apply: self-inverse
+      gates (H, X, Y, Z, CX, CY, CZ, SWAP, CH, CCX, CCZ, RCCX, CSwap,
+      C3X, ECR) and inverse gate pairs (T/Tdg, S/Sdg, SX/SXdg, CS/CSdg)
+      are cancelled when they occur back-to-back.
+    - Input: `circuit` — qiskit.circuit.QuantumCircuit
+    - Output: a new QuantumCircuit with back-to-back inverse gate pairs
+      removed
+    - Side effects: none (does not mutate the input in place)
+    - Errors: propagates whatever qiskit.transpiler.PassManager.run raises
+      on malformed input (not expected for a valid QuantumCircuit)
+
+USED BY: registered as pass_registry["P2"] in passes/__init__.py, called
+by optimizer/pass_manager.py's PassManager.run(); exercised directly by
+tests/test_passes.py.
+
+STATUS: implemented and verified — on input/example.qasm (which contains
+`h q[0]; h q[0];` and `x q[1]; x q[1];`), this pass removes both pairs,
+reducing gate count from {h:2, x:2, rz:2, cx:1} to {rz:2, cx:1} and depth
+from 5 to 3.
+
+NOTES: Uses Qiskit's default gate list rather than a custom
+`gates_to_cancel` list, to stay a pure wrapper with no project-specific
+gate-cancellation logic. If a future circuit set needs cancellation of
+gates outside Qiskit's default list, pass an explicit `gates_to_cancel`
+list into `InverseCancellation(...)` here rather than hand-rolling pair
+detection.

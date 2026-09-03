@@ -1,0 +1,74 @@
+FILE: passes/redundant_gate_removal.py
+PURPOSE: Implements P1 (Redundant Gate Removal) by wrapping existing
+Qiskit transpiler passes, per docs/architecture.md's rule to check
+`qiskit.transpiler.passes` before writing gate-level logic by hand.
+
+DEPENDENCIES:
+- Internal: none
+- External: qiskit (`qiskit.circuit.QuantumCircuit`, `qiskit.transpiler.
+  PassManager`, `qiskit.transpiler.passes.RemoveDiagonalGatesBeforeMeasure`,
+  `qiskit.transpiler.passes.RemoveIdentityEquivalent`)
+
+FUNCTIONS:
+  remove_redundant_gates(circuit) -> QuantumCircuit
+    - Runs two Qiskit passes in sequence via a local PassManager:
+        1. RemoveDiagonalGatesBeforeMeasure — drops diagonal gates
+           immediately preceding a measurement (no-op if the circuit has
+           no measurements, as with input/example.qasm).
+        2. RemoveIdentityEquivalent — drops any single gate whose matrix
+           is close to the identity (up to global phase / tolerance),
+           i.e. Qiskit's built-in "identity removal."
+    - Input: `circuit` — qiskit.circuit.QuantumCircuit
+    - Output: a new QuantumCircuit with redundant gates removed
+    - Side effects: none (does not mutate the input in place; Qiskit's
+      PassManager.run returns a new circuit)
+    - Errors: propagates whatever qiskit.transpiler.PassManager.run raises
+      on malformed input (not expected for a valid QuantumCircuit)
+
+USED BY: registered as pass_registry["P1"] in passes/__init__.py, called
+by optimizer/pass_manager.py's PassManager.run(); exercised directly by
+tests/test_passes.py.
+
+STATUS: implemented and verified — runs standalone against
+input/example.qasm without error (see tests/test_passes.py). On that
+specific example circuit this pass is a no-op: `h`/`x`/`rz` are not
+individually identity-equivalent and there's no measurement, so neither
+sub-pass has anything to remove.
+
+SCOPE — exactly what P1 catches, by design, and nothing more:
+  1. A single gate whose own matrix is the identity up to tolerance /
+     global phase (RemoveIdentityEquivalent) — e.g. RZ(2*pi) or an
+     accidental RZ(~0).
+  2. A diagonal gate (Z/S/T/RZ/CZ-type) sitting immediately before a
+     measurement on that qubit (RemoveDiagonalGatesBeforeMeasure),
+     since it can't affect the measured probabilities.
+  P1 is NOT a general dead-code or duplicate-gate pass — anything
+  outside these two literal cases passes through untouched.
+
+NOTES:
+- Intentionally does NOT catch adjacent duplicate/self-cancelling gate
+  pairs such as h;h or x;x. Even though a pair like h;h has zero net
+  effect, neither individual H is identity-equivalent on its own, so
+  RemoveIdentityEquivalent can't see it, and RemoveDiagonalGatesBeforeMeasure
+  only looks at gates next to a measurement — it never fires here either.
+  This pattern is deliberately left entirely to P2 (InverseCancellation,
+  passes/inverse_cancellation.py), so the two passes have non-overlapping
+  responsibilities: P1 = literal single-gate/pre-measurement redundancy,
+  P2 = adjacent inverse-pair cancellation. This is a design choice, not a
+  gap to fix — do not add pair-cancellation logic here.
+- Known gap covered by NEITHER P1 nor P2: parametrized rotation pairs
+  like RZ(0.3); RZ(-0.3). Qiskit's InverseCancellation, with no explicit
+  `gates_to_cancel`, uses a default list of self-inverse gates and
+  inverse-gate pairs (H, X, Y, Z, CX, CY, CZ, SWAP, T/Tdg, S/Sdg,
+  SX/SXdg, ...) that does not include parametrized rotation gates
+  (RZ/RX/RY), and RemoveIdentityEquivalent only ever evaluates one gate
+  at a time, never a pair's combined effect. So a cancelling RZ pair
+  passes through both P1 and P2 unchanged. It only gets absorbed if P3
+  (Optimize1qGatesDecomposition) re-synthesizes that qubit's whole
+  single-qubit gate run into an equivalent (possibly trivial) result —
+  see docs/reference/passes/rotation_merging.txt for why P3 can end up
+  subsuming P1/P2 on some circuits, and why that isn't a general
+  guarantee.
+- If P1's scope needs broadening later, prefer adding more existing
+  Qiskit passes to the PassManager list here over hand-writing
+  gate-removal logic.

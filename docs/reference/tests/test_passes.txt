@@ -1,0 +1,59 @@
+FILE: tests/test_passes.py
+PURPOSE: Manual/automated verification that P1-P3 run standalone against
+input/example.qasm without error, and that pass_registry matches the
+calling convention optimizer/pass_manager.py's PassManager expects
+(`pass_registry[pass_id](circuit) -> circuit`). Satisfies
+docs/roadmap.md's Phase 1 M1 checkpoint: "Confirm each pass runs
+standalone on input/example.qasm without errors."
+
+DEPENDENCIES:
+- Internal: parser (load_qasm), passes (pass_registry),
+  optimizer.pass_manager (PassManager)
+- External: qiskit (`qiskit.circuit.QuantumCircuit`); pytest, if present,
+  for test discovery (not added to requirements.txt — the file is also a
+  plain runnable script with no pytest dependency)
+
+FUNCTIONS:
+  test_parser_loads_example_circuit() -> None
+    - Asserts parser.load_qasm returns a QuantumCircuit with 2 qubits for
+      input/example.qasm.
+    - Errors: raises AssertionError on failure (pytest/manual-run
+      convention)
+
+  test_each_pass_runs_standalone() -> None
+    - Loads a fresh copy of the example circuit for each entry in
+      pass_registry and asserts calling the pass function returns a
+      QuantumCircuit (i.e., it ran without raising).
+    - Errors: raises AssertionError on failure; propagates any exception
+      raised by a pass itself
+
+  test_pass_manager_runs_full_sequence() -> None
+    - Runs optimizer.pass_manager.PassManager over the sequence
+      ["P1", "P2", "P3"] against the example circuit and asserts the
+      result is a QuantumCircuit.
+    - Errors: raises AssertionError on failure
+
+  _run_manually() -> None
+    - Prints gate counts/depth for the original circuit, each pass run
+      individually, and the full P1->P2->P3 sequence. Used by the
+      `if __name__ == "__main__"` block so the file is human-readable
+      when run directly (`python tests/test_passes.py`), not just under
+      pytest.
+
+USED BY: run directly during development (`python tests/test_passes.py`)
+or via `pytest tests/`. Not imported by any other project module.
+
+STATUS: implemented — covers "does it run without error" for P1/P2/P3
+individually and chained. Does NOT yet cover functional equivalence
+(original circuit's unitary == optimized circuit's unitary) — that's
+explicitly a Phase 2/3 roadmap item ("equivalence checking... non-
+negotiable" per docs/roadmap.md Phase 2 M1, and "one test per pass
+confirming it preserves circuit equivalence" per Phase 3 M1).
+
+NOTES: Each test reloads the circuit from disk (`load_qasm(EXAMPLE_QASM)`)
+rather than reusing one instance across passes, so passes can't
+accidentally pass/fail depending on execution order or in-place mutation
+from a previous test. When P4-P6 are implemented in Phase 2, extend
+pass_registry (not this file's structure) and these tests will cover them
+automatically via the `for pass_id, pass_fn in pass_registry.items()`
+loop.

@@ -1,0 +1,23 @@
+FILE: lexer/__init__.py
+PURPOSE: Intentionally empty. Per docs/architecture.md ("Key Design
+Decision: Parsing"), this project does not hand-roll a lexer for
+OpenQASM — Qiskit's own qasm2/qasm3 loaders (wrapped in parser/) do
+lexing internally as part of parsing QASM source into a
+qiskit.QuantumCircuit. This folder exists only so the package structure
+still mirrors Compiler Design course terminology (lexer -> parser -> IR).
+
+DEPENDENCIES:
+- Internal: none
+- External: none
+
+FUNCTIONS / CLASSES: none — module contains only an explanatory docstring.
+
+USED BY: nothing. No other module imports from lexer/.
+
+STATUS: final, by design — not a stub awaiting implementation. Do not add
+a hand-written tokenizer here; that decision is settled in
+docs/architecture.md.
+
+NOTES: If a future phase ever needs OpenQASM 3.0 support, that still
+routes through Qiskit's qasm3 loader in parser/, not through this folder.
+Left in place only for course-terminology / folder-structure clarity.

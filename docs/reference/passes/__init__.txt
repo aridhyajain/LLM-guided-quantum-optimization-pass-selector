@@ -1,28 +1,40 @@
 FILE: passes/__init__.py
-PURPOSE: Will hold the six optimization pass implementations and export
-a `pass_registry` dict mapping pass ID -> callable, for use by
+PURPOSE: Holds the optimization pass implementations and exports a
+`pass_registry` dict mapping pass ID -> callable, for use by
 optimizer/pass_manager.py.
 
 DEPENDENCIES:
-- Internal: none yet
-- External: none yet (will depend on qiskit.transpiler.passes per
-  docs/architecture.md — wrap existing Qiskit passes where possible,
-  don't reimplement gate-cancellation/merging logic by hand)
+- Internal: passes/redundant_gate_removal.py, passes/inverse_cancellation.py,
+  passes/rotation_merging.py
+- External: transitively, qiskit.transpiler.passes (each pass module wraps
+  an existing Qiskit pass — see their individual reference files)
 
-FUNCTIONS: none yet
+CONSTANTS:
+  pass_registry: dict[str, Callable[[QuantumCircuit], QuantumCircuit]]
+    - {"P1": remove_redundant_gates, "P2": cancel_inverse_gates,
+       "P3": merge_rotation_gates}
+    - Matches the calling convention optimizer/pass_manager.py's
+      PassManager expects: `pass_registry[pass_id](circuit) -> circuit`.
 
-USED BY: optimizer/pass_manager.py expects a pass_registry dict built
-from this module
+FUNCTIONS: none defined directly in this file — it only imports and
+re-exports the three pass functions above.
 
-STATUS: empty stub — none of the six passes (P1-P6) are implemented.
-This is the single biggest open item blocking Phase 1 completion.
+USED BY: optimizer/pass_manager.py's PassManager is constructed with this
+dict; tests/test_passes.py exercises every entry directly.
+
+STATUS: P1-P3 implemented (Phase 1 / M1 scope, per docs/roadmap.md).
+P4 (Gate Pattern Simplification), P5 (Circuit Depth Reduction), and P6
+(Unnecessary Operation Removal) are Phase 2 work and not yet present in
+this dict.
 
 NOTES: Per docs/roadmap.md:
-  Phase 1 (M1): implement P1 (Redundant Gate Removal), P2 (Inverse Gate
-    Cancellation), P3 (Rotation Gate Merging)
-  Phase 2 (M1): implement P4 (Gate Pattern Simplification), P5 (Circuit
-    Depth Reduction), P6 (Unnecessary Operation Removal), plus
-    equivalence checking to confirm optimized circuits are functionally
-    identical to originals.
-Each pass function should have signature: pass_fn(circuit) -> circuit,
-matching what optimizer/pass_manager.py expects to call.
+  Phase 1 (M1): P1 (Redundant Gate Removal), P2 (Inverse Gate
+    Cancellation), P3 (Rotation Gate Merging) — done.
+  Phase 2 (M1): P4, P5, P6, plus equivalence checking to confirm
+    optimized circuits are functionally identical to originals — not
+    started.
+When adding P4-P6, follow the same pattern as the existing three: one
+module per pass under passes/, wrapping an existing
+qiskit.transpiler.passes class where one exists (check before writing
+gate-level logic by hand), then add the entry to this dict. Each pass
+function's signature is `pass_fn(circuit: QuantumCircuit) -> QuantumCircuit`.

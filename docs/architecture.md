@@ -55,9 +55,9 @@ validated compiler as executor, avoids this failure mode.
 
 | ID | Name | Notes |
 |----|------|-------|
-| P1 | Redundant Gate Removal | Map to Qiskit's existing passes where possible (e.g. `RemoveDiagonalGatesBeforeMeasure`, custom identity removal) |
-| P2 | Inverse Gate Cancellation | Qiskit has `InverseCancellation` built in — wrap it, don't reimplement |
-| P3 | Rotation Gate Merging | Qiskit's `Optimize1qGatesDecomposition` / `CommutativeCancellation` cover much of this |
+| P1 | Redundant Gate Removal | Map to Qiskit's existing passes where possible (e.g. `RemoveDiagonalGatesBeforeMeasure`, custom identity removal). Deliberately narrow — catches single identity-equivalent gates and pre-measurement diagonal gates only; does NOT catch adjacent duplicate pairs like `h;h`/`x;x` (that's P2's job, by design, to keep the two passes non-overlapping). See `docs/reference/passes/redundant_gate_removal.txt` |
+| P2 | Inverse Gate Cancellation | Qiskit has `InverseCancellation` built in — wrap it, don't reimplement. Its default gate list does not include parametrized rotations (RZ/RX/RY), so an `RZ(θ); RZ(-θ)` pair is cancelled by neither P1 nor P2 |
+| P3 | Rotation Gate Merging | Qiskit's `Optimize1qGatesDecomposition` / `CommutativeCancellation` cover much of this. Note it's a full re-synthesis pass (recomputes each single-qubit run's net unitary in a target basis), not a narrow "merge rotations" pass — it can incidentally subsume P1/P2's effect on some circuits, but not in general. See `docs/reference/passes/rotation_merging.txt` |
 | P4 | Gate Pattern Simplification | Template-matching; check `TemplateOptimization` in Qiskit before writing custom logic |
 | P5 | Circuit Depth Reduction | Reordering independent gates for parallelism; check Qiskit's scheduling/commutation passes first |
 | P6 | Unnecessary Operation Removal | Passes proven to have no effect under equivalence rules |
@@ -126,13 +126,24 @@ Metrics (`evaluation/metrics.py` — currently only gate_count and depth,
 - [x] Basic validator (`llm/validator.py`)
 - [x] Pass manager execution loop (`optimizer/pass_manager.py`)
 - [ ] Actual LLM API integration (not started)
-- [ ] Six passes implemented (`passes/` is empty)
+- [x] Parsing layer implemented — `parser/load_qasm()` / `load_qasm_string()`
+      are thin wrappers over `qiskit.qasm2`; `ir.QuantumIR` aliases
+      `qiskit.circuit.QuantumCircuit` as the project's IR; `lexer/` is
+      intentionally left empty (no hand-written tokenizer)
+- [ ] Six passes implemented — **P1 (Redundant Gate Removal), P2 (Inverse
+      Gate Cancellation), P3 (Rotation Gate Merging) done** (each wraps
+      existing `qiskit.transpiler.passes`, registered in
+      `passes.pass_registry`, verified to run standalone on
+      `input/example.qasm` — see `tests/test_passes.py`); P4-P6 are
+      Phase 2 scope and not started
 - [ ] Full feature extraction (only qubits/gate_count/depth so far — needs 
       CNOT count, gate-type histogram, parallelism/adjacency info)
 - [ ] Full metrics (only gate_count/depth so far — needs two-qubit count, 
       runtime, explanation consistency scoring)
 - [x] Lexer/parser decision — confirmed with team NOT to hand-roll; use Qiskit's native QASM loader (`lark` removed from `requirements.txt`)
-- [ ] Test suite (`tests/` is empty)
+- [ ] Test suite (`tests/` is empty) — `tests/test_passes.py` exists and
+      covers "each pass runs standalone without error" (Phase 1 scope);
+      still needs per-pass circuit-equivalence tests (Phase 3 scope)
 - [ ] Experiment scripts (`experiments/` is empty)
 
 ---
