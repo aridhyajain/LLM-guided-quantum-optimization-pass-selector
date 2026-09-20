@@ -24,6 +24,7 @@ class TestFeatureExtractor(unittest.TestCase):
         self.assertEqual(features["adjacent_inverse_pair_count"], 0)
         self.assertEqual(features["consecutive_rotation_count"], 0)
         self.assertEqual(features["parallelism_ratio"], 0.0)
+        self.assertEqual(features["max_same_qubit_pair_block_length"], 0)
 
     def test_two_qubit_and_cnot_counts(self):
         """Circuit with CX and CZ operations correctly counts multi-qubit gates."""
@@ -97,6 +98,94 @@ class TestFeatureExtractor(unittest.TestCase):
         self.assertEqual(features["circuit_depth"], 1)
         self.assertEqual(features["parallelism_ratio"], 2.0)
 
+    def test_max_same_qubit_pair_block_length_case1_long_block(self):
+        """Case 1: Long contiguous run of operations confined to same qubit pair."""
+        qc = QuantumCircuit(2)
+        qc.cx(0, 1)
+        qc.rz(0.3, 1)
+        qc.cx(0, 1)
+        qc.rx(0.2, 0)
+        qc.cx(0, 1)
+        qc.ry(0.4, 1)
+        qc.cx(0, 1)
+
+        features = extract_features(qc)
+        self.assertEqual(features["max_same_qubit_pair_block_length"], 7)
+
+    def test_max_same_qubit_pair_block_length_case2_interrupted_block(self):
+        """Case 2: Operation on a 3rd qubit interrupts and breaks candidate pair block."""
+        qc = QuantumCircuit(3)
+        qc.cx(0, 1)
+        qc.rz(0.3, 0)
+        qc.cx(0, 1)
+        qc.x(2)  # Interruption on q2
+        qc.cx(0, 1)
+        qc.ry(0.4, 1)
+
+        features = extract_features(qc)
+        self.assertEqual(features["max_same_qubit_pair_block_length"], 3)
+
+    def test_max_same_qubit_pair_block_length_case3_no_two_qubit_gates(self):
+        """Case 3: Circuit with only single-qubit gates yields 0."""
+        qc = QuantumCircuit(2)
+        qc.h(0)
+        qc.x(1)
+        qc.rz(0.5, 0)
+
+        features = extract_features(qc)
+        self.assertEqual(features["max_same_qubit_pair_block_length"], 0)
+
+    def test_max_same_qubit_pair_block_length_case4_multiple_pairs(self):
+        """Case 4: Identifies the maximum length across multiple distinct qubit pairs."""
+        qc = QuantumCircuit(4)
+        qc.cx(0, 1)
+        qc.cx(0, 1)
+        qc.cx(2, 3)
+        qc.cx(2, 3)
+        qc.cx(2, 3)
+
+        features = extract_features(qc)
+        self.assertEqual(features["max_same_qubit_pair_block_length"], 3)
+
+    def test_max_same_qubit_pair_block_length_case5_isolated_two_qubit_gate(self):
+        """Case 5: Single isolated two-qubit gate produces length 1."""
+        qc = QuantumCircuit(2)
+        qc.cx(0, 1)
+
+        features = extract_features(qc)
+        self.assertEqual(features["max_same_qubit_pair_block_length"], 1)
+
+    def test_max_same_qubit_pair_block_length_case6_barrier_interruption(self):
+        """Case 6: Barrier directive breaks contiguous candidate blocks."""
+        qc = QuantumCircuit(2)
+        qc.cx(0, 1)
+        qc.rz(0.5, 0)
+        qc.barrier()
+        qc.cx(0, 1)
+
+        features = extract_features(qc)
+        self.assertEqual(features["max_same_qubit_pair_block_length"], 2)
+
+    def test_feature_dictionary_keys_preserved(self):
+        """Extracted features dictionary contains all 10 expected keys."""
+        qc = QuantumCircuit(2)
+        qc.cx(0, 1)
+        features = extract_features(qc)
+
+        expected_keys = {
+            "qubits",
+            "gate_count",
+            "circuit_depth",
+            "two_qubit_gate_count",
+            "cnot_count",
+            "gate_type_histogram",
+            "adjacent_inverse_pair_count",
+            "consecutive_rotation_count",
+            "parallelism_ratio",
+            "max_same_qubit_pair_block_length",
+        }
+        self.assertEqual(set(features.keys()), expected_keys)
+
     def test_json_serializability(self):
         """Extracted feature dictionary must be completely JSON-serializable."""
         qc = QuantumCircuit(2)
@@ -111,6 +200,7 @@ class TestFeatureExtractor(unittest.TestCase):
             self.assertIsInstance(serialized, str)
             deserialized = json.loads(serialized)
             self.assertEqual(deserialized["qubits"], 2)
+            self.assertIn("max_same_qubit_pair_block_length", deserialized)
         except Exception as e:
             self.fail(f"Features dictionary failed JSON serialization: {e}")
 

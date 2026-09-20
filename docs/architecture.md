@@ -59,7 +59,7 @@ validated compiler as executor, avoids this failure mode.
 | P2 | Inverse Gate Cancellation | Qiskit has `InverseCancellation` built in — wrap it, don't reimplement |
 | P3 | Rotation Gate Merging | Qiskit's `Optimize1qGatesDecomposition` / `CommutativeCancellation` cover much of this |
 | P4 | Gate Pattern Simplification | Template-matching; check `TemplateOptimization` in Qiskit before writing custom logic |
-| P5 | Circuit Depth Reduction | Reordering independent gates for parallelism; check Qiskit's scheduling/commutation passes first |
+| P5 | Circuit Depth Reduction | Consolidates and re-synthesizes contiguous runs of operations on the same qubit pair using `Collect2qBlocks` + `ConsolidateBlocks` + `UnitarySynthesis` |
 | P6 | Unnecessary Operation Removal | Passes proven to have no effect under equivalence rules |
 
 **Rule of thumb for implementation:** before writing a pass from scratch, check 
@@ -83,7 +83,7 @@ Expected output format (JSON, to make validation easy):
     "P2": "many adjacent inverse gate pairs detected",
     "P3": "several consecutive same-qubit rotations found",
     "P1": "redundant gates remain after cancellation",
-    "P5": "independent gates can be reordered for parallelism"
+    "P5": "long contiguous run of operations confined to the same qubit pair enables block consolidation and unitary re-synthesis"
   }
 }
 ```
@@ -153,7 +153,7 @@ Metrics (`evaluation/metrics.py` — currently only gate_count and depth,
 - [x] Pass manager execution loop (`optimizer/pass_manager.py`)
 - [x] Actual LLM API integration with retry, fallback & logging (`llm/client.py`, `llm/logger.py`)
 - [ ] Six passes implemented (`passes/` is empty)
-- [x] Full feature extraction with 2-qubit count, histogram, inverse pairs, rotation runs, and parallelism ratio (`analyzer/feature_extractor.py`)
+- [x] Full feature extraction with 2-qubit count, histogram, inverse pairs, rotation runs, parallelism ratio, and same-qubit-pair block length (`analyzer/feature_extractor.py`)
 - [ ] Full metrics (only gate_count/depth so far — needs two-qubit count, 
       runtime, explanation consistency scoring)
 - [x] Lexer/parser decision — confirmed with team NOT to hand-roll; use Qiskit's native QASM loader (`lark` removed from `requirements.txt`)

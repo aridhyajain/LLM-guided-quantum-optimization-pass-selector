@@ -86,6 +86,67 @@ def _are_inverse_1q(
     return False
 
 
+def _compute_max_same_qubit_pair_block_length(raw_data: List[Any]) -> int:
+    """Calculate maximum length of a contiguous run of operations confined to the same qubit pair.
+
+    A qualifying block consists of contiguous instructions where all touched qubits are
+    confined to the same two-qubit set {qA, qB}, and the run contains at least one
+    genuine two-qubit operation. Non-gate instructions (barriers, measurements, resets)
+    or operations touching different/additional qubits delimit and break candidate blocks.
+
+    Parameters
+    ----------
+    raw_data : List[Any]
+        List of Qiskit circuit instruction data objects.
+
+    Returns
+    -------
+    int
+        Maximum length of a qualifying same-qubit-pair block (0 if none exists).
+    """
+    # Identify all distinct 2-qubit pairs present in 2-qubit operations
+    two_qubit_pairs: Set[frozenset] = set()
+    for instruction in raw_data:
+        name, qargs, _ = _get_op_details(instruction)
+        if name not in ("barrier", "measure", "reset") and len(qargs) == 2:
+            q_set = frozenset(qargs)
+            if len(q_set) == 2:
+                two_qubit_pairs.add(q_set)
+
+    if not two_qubit_pairs:
+        return 0
+
+    max_block_length = 0
+
+    for pair in two_qubit_pairs:
+        current_length = 0
+        has_two_qubit_gate = False
+        for instruction in raw_data:
+            name, qargs, _ = _get_op_details(instruction)
+            if name in ("barrier", "measure", "reset"):
+                if has_two_qubit_gate and current_length > max_block_length:
+                    max_block_length = current_length
+                current_length = 0
+                has_two_qubit_gate = False
+                continue
+
+            num_qargs = len(qargs)
+            if 1 <= num_qargs <= 2 and frozenset(qargs).issubset(pair):
+                current_length += 1
+                if num_qargs == 2:
+                    has_two_qubit_gate = True
+            else:
+                if has_two_qubit_gate and current_length > max_block_length:
+                    max_block_length = current_length
+                current_length = 0
+                has_two_qubit_gate = False
+
+        if has_two_qubit_gate and current_length > max_block_length:
+            max_block_length = current_length
+
+    return int(max_block_length)
+
+
 def extract_features(circuit: Any) -> Dict[str, Any]:
     """Extract measurable structural features from a Qiskit QuantumCircuit.
 
@@ -98,7 +159,11 @@ def extract_features(circuit: Any) -> Dict[str, Any]:
     - gate_type_histogram: dictionary mapping gate name to frequency
     - adjacent_inverse_pair_count: adjacent cancellable inverse pairs per wire
     - consecutive_rotation_count: consecutive 1-qubit rotation operations per wire
-    - parallelism_ratio: gate_count / circuit_depth (0.0 if depth == 0)
+    - parallelism_ratio: gate_count / circuit_depth (0.0 if depth == 0); represents average
+      operations per depth layer / general gate density (not a direct indicator for P5)
+    - max_same_qubit_pair_block_length: maximum length of a contiguous sequence of operations
+      confined to the same pair of qubits containing at least one 2-qubit gate (direct structural
+      evidence for P5 block consolidation and unitary re-synthesis)
 
     Parameters
     ----------
@@ -225,6 +290,11 @@ def extract_features(circuit: Any) -> Dict[str, Any]:
     else:
         parallelism_ratio = 0.0
 
+    # Calculate maximum same-qubit-pair block length
+    max_same_qubit_pair_block_length = _compute_max_same_qubit_pair_block_length(
+        raw_data
+    )
+
     return {
         "qubits": qubits_count,
         "gate_count": gate_count,
@@ -235,4 +305,5 @@ def extract_features(circuit: Any) -> Dict[str, Any]:
         "adjacent_inverse_pair_count": adjacent_inverse_pairs,
         "consecutive_rotation_count": consecutive_rotations,
         "parallelism_ratio": parallelism_ratio,
+        "max_same_qubit_pair_block_length": max_same_qubit_pair_block_length,
     }

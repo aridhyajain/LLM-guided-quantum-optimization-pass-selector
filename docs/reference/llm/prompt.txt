@@ -23,7 +23,8 @@ FUNCTIONS:
         - gate_type_histogram (gate variety)
         - adjacent_inverse_pair_count (evidence for P2 Inverse Cancellation)
         - consecutive_rotation_count (evidence for P3 Rotation Merging)
-        - parallelism_ratio (evidence for P5 Depth Reduction)
+        - parallelism_ratio (general average operations per depth layer / layer density; not direct P5 evidence)
+        - max_same_qubit_pair_block_length (direct structural evidence for P5 Depth Reduction block consolidation and re-synthesis)
     - Input: `features` — arbitrary dict from extract_features()
     - Output: a single formatted prompt string containing measured features, evidence
       guidelines, pass catalogue, task instructions, JSON schema contract, and constraint rules
@@ -32,7 +33,7 @@ FUNCTIONS:
 
 USED BY: llm/client.py (select_passes)
 
-STATUS: done — prompt text incorporates Phase 2 rich feature definitions and compiler
+STATUS: done — prompt text incorporates rich feature definitions and compiler
 evidence guidelines, enforces strict JSON schema contract matching {"sequence": [...], "reasoning": {...}},
 and includes explicit guardrails against hallucinating unmeasured circuit facts.
 

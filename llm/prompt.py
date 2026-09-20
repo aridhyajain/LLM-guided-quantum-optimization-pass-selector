@@ -29,7 +29,8 @@ def build_prompt(features: dict) -> str:
     features : dict
         A dictionary of circuit features extracted by the analyzer (e.g., qubits,
         gate_count, circuit_depth, two_qubit_gate_count, cnot_count, gate_type_histogram,
-        adjacent_inverse_pair_count, consecutive_rotation_count, parallelism_ratio).
+        adjacent_inverse_pair_count, consecutive_rotation_count, parallelism_ratio,
+        max_same_qubit_pair_block_length).
 
     Returns
     -------
@@ -47,9 +48,10 @@ def build_prompt(features: dict) -> str:
 - "qubits", "gate_count", "circuit_depth": Basic structural size and critical path depth.
 - "two_qubit_gate_count" / "cnot_count": Entangling gate workload across multiple qubits.
 - "gate_type_histogram": Exact frequency distribution of gate operations in the circuit.
-- "adjacent_inverse_pair_count": Number of adjacent cancellable inverse gate pairs (e.g., H-H, X-X, CX-CX, RZ(θ)/RZ(-θ)) on the same qubit(s). This provides direct evidence for P2 (Inverse Gate Cancellation).
+- "adjacent_inverse_pair_count": Number of adjacent cancellable inverse gate pairs (e.g., H-H, X-X, CX-CX, RZ(theta)/RZ(-theta)) on the same qubit(s). This provides direct evidence for P2 (Inverse Gate Cancellation).
 - "consecutive_rotation_count": Number of adjacent 1-qubit rotation gates on the same qubit wire (e.g., RZ, RX, RY). This provides direct evidence for P3 (Rotation Gate Merging).
-- "parallelism_ratio": Average operations per depth layer (gate_count / circuit_depth). High values indicate dense parallel layers, relevant for P5 (Circuit Depth Reduction).
+- "parallelism_ratio": Average number of operations per circuit depth layer (gate_count / circuit_depth). Higher values generally indicate denser parallel layers across the circuit. This is a general structural feature and should not by itself be treated as evidence that P5 is appropriate.
+- "max_same_qubit_pair_block_length": Maximum length of a contiguous run of operations confined to the same pair of qubits and containing at least one two-qubit operation. Larger values indicate a stronger structural opportunity for P5 (Circuit Depth Reduction)'s block collection, consolidation, and re-synthesis mechanism.
 
 ### AVAILABLE OPTIMIZATION PASSES
 {formatted_catalogue}

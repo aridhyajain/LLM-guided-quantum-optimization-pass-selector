@@ -5,9 +5,30 @@ decision.
 
 DEPENDENCIES:
 - Internal: none
-- External: math (standard library); duck-typed compatibility with qiskit.QuantumCircuit
+- External: math, typing (standard library); duck-typed compatibility with qiskit.QuantumCircuit
 
 FUNCTIONS:
+  _compute_max_same_qubit_pair_block_length(raw_data: list) -> int
+    - Calculates the maximum length of a contiguous run of instructions whose operations
+      are confined to the same two qubits and contains at least one 2-qubit gate.
+    - Input: `raw_data` — list of Qiskit circuit instruction objects
+    - Output: int — maximum length of qualifying block (0 if none exists)
+    - Algorithm:
+        1. Collect all distinct 2-qubit pairs {qA, qB} appearing in 2-qubit operations.
+        2. If no 2-qubit operations exist, returns 0.
+        3. For each candidate pair, scans contiguous instructions. An instruction is valid
+           if all touched qubits are a non-empty subset of {qA, qB}.
+        4. Non-gate instructions (barriers, measurements, resets) or gates touching any
+           third/different qubit break candidate blocks.
+        5. Tracks whether the candidate block contains >= 1 genuine 2-qubit operation.
+        6. Computes the maximum length across all candidate pairs.
+    - Edge cases:
+        - Circuits with no 2-qubit operations return 0.
+        - Single isolated 2-qubit gates return 1.
+        - Blocks interrupted by a 3rd qubit or barrier delimiter reset block accumulation.
+    - Relationship to P5: provides direct structural evidence for P5 (Circuit Depth Reduction)
+      which applies Collect2qBlocks + ConsolidateBlocks + UnitarySynthesis on same-pair blocks.
+
   extract_features(circuit) -> dict
     - Computes full structural metrics about a quantum circuit.
     - Input: `circuit` — expected to be a qiskit.QuantumCircuit (or compatible mock
@@ -22,6 +43,7 @@ FUNCTIONS:
         "adjacent_inverse_pair_count": int — count of adjacent cancellable inverse pairs
         "consecutive_rotation_count": int — count of adjacent 1-qubit rotation gates
         "parallelism_ratio": float — gate_count / circuit_depth (0.0 if depth is 0)
+        "max_same_qubit_pair_block_length": int — maximum contiguous same-pair operation block length
     - Side effects: none
     - Errors: none — gracefully handles empty circuits, zero-depth circuits, and missing fields
 
@@ -42,7 +64,14 @@ FEATURE DEFINITIONS:
     Provides direct heuristic evidence for P3 (Rotation Gate Merging).
 - Parallelism Ratio:
     Calculated as gate_count / circuit_depth when depth > 0 (otherwise 0.0).
-    Represents average gate density per circuit depth layer.
+    Represents average gate operations per circuit depth layer (circuit density / parallel
+    execution opportunity across wires).
+    IMPORTANT: This is a general structural feature and is NOT a direct indicator or
+    sufficient condition for P5.
+- Max Same-Qubit-Pair Block Length:
+    Maximum contiguous instruction sequence confined to a single pair of qubits containing
+    at least one 2-qubit operation. Provides direct structural evidence for P5 (Circuit Depth
+    Reduction), reflecting opportunities for block collection, consolidation, and re-synthesis.
 
 USED BY:
 - main.py (before building the LLM prompt)
