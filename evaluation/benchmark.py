@@ -1,36 +1,10 @@
+"""Benchmarking utilities for quantum circuit optimization."""
+
 import time
+
 from qiskit import QuantumCircuit
 
-from metrics import calculate_metrics
-
-
-def get_circuit_metrics(circuit):
-    """
-    Extract important metrics from a quantum circuit.
-
-    Inputs:
-        circuit (QuantumCircuit): Quantum circuit to analyze.
-
-    Output:
-        dict: Gate count, circuit depth, and CNOT count.
-    """
-
-    gate_count = circuit.size()
-    depth = circuit.depth()
-
-    cnot_count = 0
-
-    for instruction in circuit.data:
-        operation = instruction.operation
-
-        if operation.name == "cx":
-            cnot_count += 1
-
-    return {
-        "gate_count": gate_count,
-        "depth": depth,
-        "cnot_count": cnot_count
-    }
+from evaluation.metrics import calculate_metrics, circuit_metrics
 
 
 def run_benchmark(original_circuit, optimized_circuit, method_name):
@@ -45,16 +19,17 @@ def run_benchmark(original_circuit, optimized_circuit, method_name):
             Circuit after optimization.
 
         method_name (str):
-            Name of optimization method.
+            Name of the optimization method.
 
     Output:
-        dict: Benchmark results.
+        dict:
+            Benchmark results.
     """
 
     start_time = time.perf_counter()
 
-    original_metrics = get_circuit_metrics(original_circuit)
-    optimized_metrics = get_circuit_metrics(optimized_circuit)
+    original_metrics = circuit_metrics(original_circuit)
+    optimized_metrics = circuit_metrics(optimized_circuit)
 
     execution_time = time.perf_counter() - start_time
 
@@ -77,7 +52,8 @@ def print_results(results):
     Display benchmark results in a readable format.
 
     Input:
-        results (dict): Results returned by run_benchmark.
+        results (dict):
+            Results returned by run_benchmark.
 
     Output:
         None
@@ -98,6 +74,7 @@ def print_results(results):
     print("  CNOTs:", results["optimized"]["cnot_count"])
 
     print("\nImprovements:")
+
     print(
         f"  Gate reduction: "
         f"{results['improvements']['gate_reduction_percent']:.2f}%"
@@ -121,14 +98,12 @@ def print_results(results):
 
 if __name__ == "__main__":
 
-    # Example circuit for testing M3's benchmark system
     circuit = QuantumCircuit(2)
 
     circuit.h(0)
     circuit.cx(0, 1)
     circuit.cx(0, 1)
 
-    # Example "optimized" circuit
     optimized = QuantumCircuit(2)
 
     optimized.h(0)
