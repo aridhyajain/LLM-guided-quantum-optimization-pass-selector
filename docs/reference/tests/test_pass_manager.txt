@@ -1,0 +1,58 @@
+FILE: tests/test_pass_manager.py
+PURPOSE: Verifies optimizer/pass_manager.py's graceful failure handling:
+a pass that raises is skipped (not propagated), the rest of the sequence
+still runs, an unknown pass ID is skipped the same way, the circuit is
+returned unmodified if every pass in the sequence fails, and
+`self.executed`/`self.failed` accurately reflect what happened and reset
+between calls to `.run()`.
+
+DEPENDENCIES:
+- Internal: optimizer.pass_manager (PassManager)
+- External: qiskit (`qiskit.circuit.QuantumCircuit`); pytest, if present,
+  for test discovery (not required — plain runnable script too)
+
+MODULE-LEVEL HELPERS:
+  _add_x(circuit) -> QuantumCircuit
+    - Appends an X gate; used as a deliberately trivial "working" pass.
+  _always_fails(circuit) -> None
+    - Always raises RuntimeError("simulated pass failure"); used as a
+      deliberately broken pass.
+
+FUNCTIONS:
+  test_failing_pass_is_skipped_and_sequence_continues() -> None
+    - A 3-pass sequence (OK1, BROKEN, OK2) against a fake registry ends
+      with both X gates applied (BROKEN contributed nothing), and
+      `manager.executed == ["OK1", "OK2"]` / `manager.failed` has exactly
+      one entry for "BROKEN".
+
+  test_unknown_pass_id_is_skipped_not_raised() -> None
+    - A sequence referencing a pass ID absent from the registry does not
+      raise KeyError; it's recorded in `manager.failed` and the rest of
+      the sequence still runs.
+
+  test_all_passes_failing_returns_unmodified_circuit() -> None
+    - A sequence where the only pass always fails returns the exact same
+      circuit object unmodified (`result is circuit`), with
+      `manager.executed == []`.
+
+  test_state_resets_between_runs() -> None
+    - Confirms `manager.failed`/`manager.executed` reflect only the most
+      recent `.run()` call, not an accumulation across multiple calls.
+
+  _run_manually() -> None
+    - Calls every test function in sequence and prints a summary line;
+      used by the `if __name__ == "__main__"` block.
+
+USED BY: run directly during development
+(`python tests/test_pass_manager.py`) or via `pytest tests/`. Not
+imported by any other project module.
+
+STATUS: implemented — covers the graceful-failure-handling behavior
+added to optimizer/pass_manager.py's PassManager.run() (Phase 2 roadmap
+item, docs/roadmap.md: "Handle pass failures gracefully (a pass that
+errors shouldn't kill the run)").
+
+NOTES: Uses small hand-written fake pass registries (not
+passes.pass_registry) so failure injection doesn't depend on any real
+Qiskit pass's internal behavior — keeps these tests fast and independent
+of passes/ implementation details.

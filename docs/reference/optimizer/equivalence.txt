@@ -1,0 +1,88 @@
+FILE: optimizer/equivalence.py
+PURPOSE: Verifies that an optimized circuit is functionally identical to
+the circuit it was derived from, per docs/roadmap.md Phase 2 M1: "an
+optimizer that silently breaks circuits is worthless." Usable both on a
+single pass's output and on a full pipeline's output.
+
+DEPENDENCIES:
+- Internal: none
+- External: qiskit (`qiskit.circuit.QuantumCircuit`, `qiskit.exceptions.
+  QiskitError`, `qiskit.quantum_info.Operator`)
+
+EXCEPTIONS:
+  EquivalenceCheckError(Exception)
+    - Raised when either circuit contains a non-unitary operation
+      (measurement, reset, classically-conditioned gate) that
+      `qiskit.quantum_info.Operator` cannot represent as a matrix.
+      Wraps the underlying qiskit.exceptions.QiskitError with a clearer,
+      project-specific message.
+
+FUNCTIONS:
+  circuits_equivalent(original, optimized, rtol=1e-5, atol=1e-8) -> bool
+    - Compares `Operator(original)` and `Operator(optimized)` via
+      `Operator.equiv()`, which checks equivalence up to global phase —
+      NOT exact matrix equality (`Operator ==` / `np.allclose` on raw
+      `.data`), because P3/P4/P5's resynthesis/template/commutation
+      rewrites can legitimately shift global phase while remaining
+      functionally identical (see docs/reference/passes/
+      rotation_merging.txt for why this was already known from P3).
+    - Input: `original`, `optimized` — qiskit.circuit.QuantumCircuit;
+      `rtol`, `atol` — numerical tolerances forwarded to Operator.equiv
+    - Output: True if equivalent up to global phase and tolerance, False
+      if not (including an immediate False, no exception, when
+      `original.num_qubits != optimized.num_qubits`)
+    - Side effects: none
+    - Errors: raises EquivalenceCheckError if either circuit contains a
+      non-unitary operation
+
+  check_pass_equivalence(pass_fn, circuit) -> (bool, QuantumCircuit)
+    - Runs `pass_fn(circuit)` and returns `(circuits_equivalent(circuit,
+      result), result)` — bundles running a single pass with checking its
+      output, so callers get the equivalence verdict and the transformed
+      circuit in one call without re-running the pass.
+    - Input: `pass_fn` — a callable matching passes.pass_registry's
+      convention, `(QuantumCircuit) -> QuantumCircuit`; `circuit` — input
+      circuit
+    - Output: tuple of (is_equivalent: bool, result_circuit: QuantumCircuit)
+    - Errors: propagates whatever `pass_fn` itself raises, unmodified
+      (this function does not catch pass failures — that is
+      optimizer/pass_manager.py's job when running a full sequence, not
+      this module's); raises EquivalenceCheckError per circuits_equivalent
+
+  check_pipeline_equivalence(original, final) -> bool
+    - Identical logic to circuits_equivalent(original, final); a
+      separate name so call sites can express "whole pipeline" intent
+      (used by main.py after PassManager.run() completes a full
+      sequence), vs. check_pass_equivalence's "single pass" intent.
+    - Input/Output/Errors: same as circuits_equivalent
+
+USED BY: main.py's run_pipeline() calls check_pipeline_equivalence() on
+both the LLM-selected sequence's output and the fixed-baseline sequence's
+output, each compared against the original circuit; exercised directly
+by tests/test_equivalence.py; tests/test_passes.py's P4/P5 tests also
+call circuits_equivalent() to confirm the new passes preserve semantics.
+
+STATUS: implemented and verified — tests/test_equivalence.py covers:
+identical circuits equivalent, functionally different circuits not
+equivalent, global-phase-only difference still equivalent (the core
+reason Operator.equiv() is used over exact matrix equality), mismatched
+qubit counts short-circuit to False, check_pass_equivalence's bundled
+return value, a full six-pass pipeline run staying equivalent to the
+original, and EquivalenceCheckError being raised (not an opaque
+QiskitError) for a circuit containing a measurement.
+
+NOTES:
+- Scope limitation: Operator-based equivalence only works for purely
+  unitary circuits. No circuit in input/ currently contains a
+  measurement or reset, so this has not blocked anything in practice,
+  but if either is introduced later, this module's checks will raise
+  EquivalenceCheckError rather than silently succeeding or crashing with
+  a raw QiskitError — callers (main.py) should catch it and report
+  "equivalence check unavailable" rather than treating it as a hard
+  failure of the pipeline.
+- Deliberately does not attempt state-vector or statevector-simulation-
+  based equivalence (e.g. running two random input states through both
+  circuits and comparing) — Operator comparison is exact and exhaustive
+  for the small circuit sizes this project targets (per docs/roadmap.md
+  Phase 3 M1's "8-12 qubits" ceiling), so there is no need for a
+  probabilistic/sampling-based check here.

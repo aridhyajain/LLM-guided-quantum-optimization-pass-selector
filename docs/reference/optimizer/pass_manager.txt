@@ -1,43 +1,71 @@
 FILE: optimizer/pass_manager.py
 PURPOSE: Executes a validated sequence of optimization passes on a
-circuit, in order. This is the "Compiler = Executor" half of the core
-design principle in docs/architecture.md — it only runs passes that
-have already been chosen and validated elsewhere; it makes no decisions
-itself.
+circuit, in order, tolerating individual pass failures. This is the
+"Compiler = Executor" half of the core design principle in
+docs/architecture.md — it only runs passes that have already been chosen
+and validated elsewhere; it makes no pass-selection decisions itself.
 
 DEPENDENCIES:
 - Internal: expects a `pass_registry` dict mapping pass IDs to callables
-  (the callables will live in passes/, once implemented)
-- External: implicitly expects a Qiskit-like circuit object passed
-  through each pass function
+  (passes/__init__.py's pass_registry, in practice)
+- External: `logging` (stdlib) for failure reporting; implicitly expects
+  a Qiskit-like circuit object passed through each pass function
 
 CLASSES:
   PassManager
     __init__(self, pass_registry: dict[str, Callable])
       - Input: `pass_registry` — dict mapping pass ID (e.g. "P1") to a
         function that takes a circuit and returns a modified circuit
-      - Stores the registry for later use in .run()
+      - Stores the registry; initializes `self.executed = []` and
+        `self.failed = []`
 
     run(self, circuit, sequence: list[str]) -> circuit
       - Applies each pass in `sequence`, in order, to `circuit`.
+      - Resets `self.executed` / `self.failed` at the start of every call
+        (state does not leak between runs).
+      - For each pass_id: looks it up in pass_registry. If missing, logs
+        a warning, appends `(pass_id, message)` to `self.failed`, and
+        moves to the next pass_id (circuit unchanged by that step). If
+        present, calls `pass_fn(circuit)` inside a try/except; on success
+        appends pass_id to `self.executed` and continues with the
+        returned circuit; on any Exception, logs a warning (including
+        exception type/message), appends `(pass_id, str(exc))` to
+        `self.failed`, and continues the loop with `circuit` unchanged by
+        that failed step.
       - Input: `circuit` — a Qiskit-like circuit object;
-                `sequence` — validated list of pass IDs, e.g. from
-                llm/validator.py or evaluation/baseline.py's FIXED_SEQUENCE
-      - Output: the circuit after all passes have been applied in order
-      - Side effects: none beyond transforming the circuit object
-        (does not mutate in place unless the individual pass functions do)
-      - Errors: will raise KeyError if `sequence` contains a pass ID not
-        present in `pass_registry` — this should never happen if the
-        sequence was validated first via llm/validator.py
+                `sequence` — list of pass IDs, e.g. from llm/validator.py
+                or evaluation/baseline.py's FIXED_SEQUENCE
+      - Output: the circuit after every pass in `sequence` that ran
+        successfully has been applied, in order (passes that failed or
+        were unknown are simply skipped, not retried)
+      - Side effects: mutates `self.executed` / `self.failed` (read after
+        `run()` returns to see what happened); does not mutate the input
+        circuit in place unless an individual pass function does
+      - Errors: does NOT raise for an unknown pass_id or a pass that
+        raises internally — both are caught and recorded in
+        `self.failed` instead (see STATUS for the prior behavior this
+        replaces)
 
-USED BY: intended to be called from main.py / the experiment harness,
-once passed a real pass_registry built from passes/__init__.py
+  self.executed: list[str] — pass IDs that ran successfully on the most
+    recent `run()` call, in order.
+  self.failed: list[tuple[str, str]] — (pass_id, reason) pairs for passes
+    that were unknown or raised, from the most recent `run()` call.
 
-STATUS: structurally complete for the simple "run passes in order" case,
-but currently untestable — passes/__init__.py has no registered passes
-yet (empty). No error handling for individual pass failures (Phase 2
-roadmap item: passes should fail gracefully, not crash the whole run).
+USED BY: called from main.py's run_pipeline() (once for the LLM-selected
+sequence, once for evaluation.baseline.FIXED_SEQUENCE); exercised directly
+by tests/test_passes.py and tests/test_pass_manager.py.
 
-NOTES: This class deliberately does not validate anything — validation
-is llm/validator.py's job, execution is this file's job. Keep that
-separation; don't add pass-ID validation logic here.
+STATUS: implemented and verified — graceful failure handling (Phase 2
+roadmap item) is done. Previously (pre-Phase-2), an unknown pass_id raised
+KeyError and any pass exception propagated uncaught, crashing the whole
+run; both cases are now caught, logged via the stdlib `logging` module,
+and recorded in `self.failed` instead.
+
+NOTES: This class deliberately does not validate pass IDs before running
+— llm/validator.py's job is to catch invalid sequences before they reach
+here. The unknown-pass-ID handling added here is a defense-in-depth
+safety net (e.g. for a baseline sequence or hand-written test that
+references a since-removed pass ID), not a substitute for validation:
+prefer fixing the sequence upstream over relying on this silently
+skipping bad IDs. Keep pass-ID validation logic in llm/validator.py, not
+here.

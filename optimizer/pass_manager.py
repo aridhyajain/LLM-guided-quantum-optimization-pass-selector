@@ -1,10 +1,41 @@
 """Execute a validated sequence of optimization passes."""
 
+import logging
+
+logger = logging.getLogger(__name__)
+
+
 class PassManager:
     def __init__(self, pass_registry):
         self.pass_registry = pass_registry
+        self.executed = []
+        self.failed = []
 
     def run(self, circuit, sequence):
+        self.executed = []
+        self.failed = []
+
         for pass_id in sequence:
-            circuit = self.pass_registry[pass_id](circuit)
+            pass_fn = self.pass_registry.get(pass_id)
+            if pass_fn is None:
+                message = f"pass ID {pass_id!r} not found in pass_registry"
+                logger.warning("Skipping pass %s: %s", pass_id, message)
+                self.failed.append((pass_id, message))
+                continue
+
+            try:
+                circuit = pass_fn(circuit)
+            except Exception as exc:  # noqa: BLE001 - a failing pass must not crash the run
+                logger.warning(
+                    "Pass %s raised %s: %s -- skipping and continuing with "
+                    "the rest of the sequence.",
+                    pass_id,
+                    type(exc).__name__,
+                    exc,
+                )
+                self.failed.append((pass_id, str(exc)))
+                continue
+
+            self.executed.append(pass_id)
+
         return circuit

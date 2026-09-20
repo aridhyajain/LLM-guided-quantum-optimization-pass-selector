@@ -1,59 +1,84 @@
 FILE: tests/test_passes.py
-PURPOSE: Manual/automated verification that P1-P3 run standalone against
-input/example.qasm without error, and that pass_registry matches the
-calling convention optimizer/pass_manager.py's PassManager expects
-(`pass_registry[pass_id](circuit) -> circuit`). Satisfies
-docs/roadmap.md's Phase 1 M1 checkpoint: "Confirm each pass runs
-standalone on input/example.qasm without errors."
+PURPOSE: Verifies all six passes (P1-P6) run standalone against
+input/example.qasm without error, that pass_registry matches the calling
+convention optimizer/pass_manager.py's PassManager expects
+(`pass_registry[pass_id](circuit) -> circuit`), and — for the three
+Phase 2 passes (P4-P6), which are more structurally involved than P1-P3
+— that each one demonstrably transforms a circuit it is designed to
+catch, not just "runs without crashing."
 
 DEPENDENCIES:
 - Internal: parser (load_qasm), passes (pass_registry),
+  passes.gate_pattern_simplification (simplify_gate_patterns),
+  passes.depth_reduction (reduce_circuit_depth),
+  passes.operation_removal (remove_unnecessary_operations),
+  optimizer.equivalence (circuits_equivalent),
   optimizer.pass_manager (PassManager)
-- External: qiskit (`qiskit.circuit.QuantumCircuit`); pytest, if present,
-  for test discovery (not added to requirements.txt — the file is also a
-  plain runnable script with no pytest dependency)
+- External: qiskit (`qiskit.circuit.QuantumCircuit`,
+  `qiskit.circuit.library.templates.nct.template_nct_4a_3`); pytest, if
+  present, for test discovery (not added to requirements.txt — the file
+  is also a plain runnable script with no pytest dependency)
 
 FUNCTIONS:
   test_parser_loads_example_circuit() -> None
     - Asserts parser.load_qasm returns a QuantumCircuit with 2 qubits for
       input/example.qasm.
-    - Errors: raises AssertionError on failure (pytest/manual-run
-      convention)
 
   test_each_pass_runs_standalone() -> None
     - Loads a fresh copy of the example circuit for each entry in
-      pass_registry and asserts calling the pass function returns a
-      QuantumCircuit (i.e., it ran without raising).
-    - Errors: raises AssertionError on failure; propagates any exception
-      raised by a pass itself
+      pass_registry (now all six: P1-P6) and asserts calling the pass
+      function returns a QuantumCircuit.
 
   test_pass_manager_runs_full_sequence() -> None
-    - Runs optimizer.pass_manager.PassManager over the sequence
-      ["P1", "P2", "P3"] against the example circuit and asserts the
-      result is a QuantumCircuit.
-    - Errors: raises AssertionError on failure
+    - Runs optimizer.pass_manager.PassManager over the explicit sequence
+      ["P1","P2","P3","P4","P5","P6"] against the example circuit and
+      asserts the result is a QuantumCircuit. (Kept as an explicit
+      literal, not pass_registry.keys(), so the test still pins down the
+      canonical P1->P6 order even if pass_registry's dict insertion
+      order ever changes.)
+
+  test_p4_simplifies_a_known_nct_identity_pattern() -> None
+    - Embeds template_nct_4a_3's own gate sequence (4 CX gates over 3
+      qubits, a proven identity) into a larger circuit and asserts
+      simplify_gate_patterns collapses it to nothing while staying
+      equivalent to the input (via circuits_equivalent). Demonstrates P4
+      catches a genuine multi-gate, non-adjacent pattern none of P1/P2/P3
+      can.
+
+  test_p5_reduces_depth_via_commutation() -> None
+    - Builds CX(0,1); RZ(0.4, 0); CX(0,1) (RZ on the CX's control qubit,
+      so it commutes through) and asserts reduce_circuit_depth collapses
+      it to a single RZ, strictly reduces depth, and stays equivalent to
+      the input.
+
+  test_p6_removes_barriers_and_redundant_leading_reset() -> None
+    - Builds reset(0); h(0); barrier(); cx(0,1) and asserts
+      remove_unnecessary_operations drops the reset and barrier while
+      leaving h/cx untouched.
 
   _run_manually() -> None
     - Prints gate counts/depth for the original circuit, each pass run
-      individually, and the full P1->P2->P3 sequence. Used by the
-      `if __name__ == "__main__"` block so the file is human-readable
-      when run directly (`python tests/test_passes.py`), not just under
-      pytest.
+      individually, and the full P1->P2->P3->P4->P5->P6 sequence via
+      PassManager (uses `list(pass_registry.keys())` now instead of a
+      hardcoded 3-entry list, so it stays correct as passes are added).
 
 USED BY: run directly during development (`python tests/test_passes.py`)
 or via `pytest tests/`. Not imported by any other project module.
 
-STATUS: implemented — covers "does it run without error" for P1/P2/P3
-individually and chained. Does NOT yet cover functional equivalence
-(original circuit's unitary == optimized circuit's unitary) — that's
-explicitly a Phase 2/3 roadmap item ("equivalence checking... non-
-negotiable" per docs/roadmap.md Phase 2 M1, and "one test per pass
-confirming it preserves circuit equivalence" per Phase 3 M1).
+STATUS: implemented — covers "does it run without error" for all six
+passes individually and chained, plus dedicated behavioral tests for
+P4-P6 confirming each one performs a transformation neither of the
+others can. Still does NOT cover exhaustive equivalence testing across
+every pass on every circuit shape (that lives in
+tests/test_equivalence.py and remains a Phase 3 roadmap item to broaden
+further — "one test per pass confirming it preserves circuit
+equivalence" per docs/roadmap.md Phase 3 M1).
 
 NOTES: Each test reloads the circuit from disk (`load_qasm(EXAMPLE_QASM)`)
 rather than reusing one instance across passes, so passes can't
 accidentally pass/fail depending on execution order or in-place mutation
-from a previous test. When P4-P6 are implemented in Phase 2, extend
-pass_registry (not this file's structure) and these tests will cover them
-automatically via the `for pass_id, pass_fn in pass_registry.items()`
-loop.
+from a previous test. Further passes added beyond P6 are automatically
+covered by test_each_pass_runs_standalone (iterates pass_registry
+directly) and by _run_manually's use of `list(pass_registry.keys())`;
+test_pass_manager_runs_full_sequence's literal ID list would need a
+manual update to include a new pass ID.

@@ -1,0 +1,62 @@
+FILE: passes/operation_removal.py
+PURPOSE: Implements P6 (Unnecessary Operation Removal) by wrapping two
+existing Qiskit passes, per docs/architecture.md's rule to check
+`qiskit.transpiler.passes` before writing gate-level logic by hand. Both
+sub-passes are chosen specifically because they are "proven to have no
+effect under equivalence rules" (per docs/roadmap.md's definition of P6),
+not heuristic simplifications.
+
+DEPENDENCIES:
+- Internal: none
+- External: qiskit (`qiskit.circuit.QuantumCircuit`, `qiskit.transpiler.
+  PassManager`, `qiskit.transpiler.passes.RemoveBarriers`,
+  `qiskit.transpiler.passes.RemoveResetInZeroState`)
+
+FUNCTIONS:
+  remove_unnecessary_operations(circuit) -> QuantumCircuit
+    - Runs two Qiskit passes in sequence via a local PassManager:
+        1. RemoveBarriers — drops all barrier instructions. Barriers are
+           pure compiler scheduling hints with no unitary effect, so
+           removing them never changes what the circuit computes.
+        2. RemoveResetInZeroState — drops a Reset operation when it is
+           the first operation on that qubit wire (the qubit is already
+           |0> by Qiskit's default initial-state convention, so resetting
+           it again is provably redundant).
+    - Input: `circuit` — qiskit.circuit.QuantumCircuit
+    - Output: a new QuantumCircuit with barriers and redundant leading
+      resets removed
+    - Side effects: none (does not mutate the input in place)
+    - Errors: propagates whatever qiskit.transpiler.PassManager.run raises
+      on malformed input (not expected for a valid QuantumCircuit)
+
+USED BY: registered as pass_registry["P6"] in passes/__init__.py, called
+by optimizer/pass_manager.py's PassManager.run(); exercised directly by
+tests/test_passes.py.
+
+STATUS: implemented and verified — tests/test_passes.py::
+test_p6_removes_barriers_and_redundant_leading_reset builds a circuit
+with a leading reset, an H, a barrier, and a CX, and confirms both the
+reset and the barrier are gone afterward while H/CX are untouched. On
+input/example.qasm (no barriers or resets) this pass is a no-op, the
+same documented precedent as some of P1's sub-cases.
+
+SCOPE — deliberately non-overlapping with P1 (RemoveIdentityEquivalent /
+RemoveDiagonalGatesBeforeMeasure): P1 only ever evaluates a single gate's
+own matrix, or a gate sitting directly before a measurement. Barriers
+have no matrix at all (P1's identity check can't apply to them), and
+Reset is a non-unitary operation entirely outside RemoveIdentityEquivalent's
+domain — so P6 adds genuinely new coverage rather than re-detecting
+what P1 already catches.
+
+NOTES:
+- Equivalence-checking caveat: optimizer/equivalence.py's
+  circuits_equivalent() uses Qiskit's Operator, which cannot represent a
+  circuit containing a Reset (raises EquivalenceCheckError — see that
+  file's NOTES). This is a pre-existing limitation of Operator-based
+  equivalence for any non-unitary circuit, not something P6 introduces:
+  a circuit with a mid-sequence reset can't be equivalence-checked via
+  Operator whether or not P6 runs on it. No circuit in input/ currently
+  contains a reset, so this has not come up in practice.
+- RemoveResetInZeroState only removes a reset that is the *first*
+  operation on a wire; a reset appearing mid-circuit (after other gates)
+  is left alone, since it is not provably redundant in general.

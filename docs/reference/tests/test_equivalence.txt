@@ -1,0 +1,68 @@
+FILE: tests/test_equivalence.py
+PURPOSE: Verifies optimizer/equivalence.py's equivalence checks behave
+correctly: identical circuits compare equal, functionally different
+circuits compare unequal, global-phase-only differences are still
+reported equivalent (the entire reason Operator.equiv() is used instead
+of exact matrix equality), per-pass and full-pipeline checking both work,
+and a non-unitary circuit raises a clear EquivalenceCheckError instead of
+an opaque Qiskit error.
+
+DEPENDENCIES:
+- Internal: optimizer.equivalence (EquivalenceCheckError,
+  check_pass_equivalence, check_pipeline_equivalence, circuits_equivalent),
+  optimizer.pass_manager (PassManager), parser (load_qasm), passes
+  (pass_registry), passes.inverse_cancellation (cancel_inverse_gates)
+- External: qiskit (`qiskit.circuit.QuantumCircuit`); `math` (stdlib);
+  pytest, if present, for test discovery (not required — plain runnable
+  script too)
+
+FUNCTIONS:
+  test_identical_circuits_are_equivalent() -> None
+    - A circuit compared against its own .copy() is equivalent.
+
+  test_functionally_different_circuits_are_not_equivalent() -> None
+    - H(0) vs. X(0) on one qubit are not equivalent.
+
+  test_global_phase_only_difference_is_still_equivalent() -> None
+    - X(0) vs. X(0) with an added global_phase term compares equivalent
+      — confirms Operator.equiv() (not exact matrix equality) is what's
+      actually being used.
+
+  test_mismatched_qubit_counts_are_not_equivalent() -> None
+    - A 1-qubit and a 2-qubit circuit compare unequal without raising.
+
+  test_check_pass_equivalence_returns_result_and_verdict() -> None
+    - Runs P2 (cancel_inverse_gates) on the example circuit via
+      check_pass_equivalence and asserts it reports equivalent=True while
+      also confirming the pass actually changed gate counts (so the test
+      isn't trivially passing on a no-op).
+
+  test_full_pipeline_stays_equivalent_across_all_six_passes() -> None
+    - Runs the full P1-P6 sequence via PassManager on the example circuit
+      and asserts check_pipeline_equivalence reports the result
+      equivalent to the original.
+
+  test_non_unitary_circuit_raises_clear_error() -> None
+    - Builds a circuit with a measurement and asserts circuits_equivalent
+      raises EquivalenceCheckError (caught manually via try/except, not
+      pytest.raises, to keep the file runnable without pytest installed
+      — see tests/test_passes.py's precedent).
+
+  _run_manually() -> None
+    - Calls every test function in sequence and prints a summary line;
+      used by the `if __name__ == "__main__"` block.
+
+USED BY: run directly during development
+(`python tests/test_equivalence.py`) or via `pytest tests/`. Not imported
+by any other project module.
+
+STATUS: implemented — covers optimizer/equivalence.py's public API
+(circuits_equivalent, check_pass_equivalence, check_pipeline_equivalence,
+EquivalenceCheckError) with both positive and negative cases, including
+the full six-pass pipeline end to end.
+
+NOTES: Deliberately avoids importing pytest at module scope (only
+try/except + AssertionError is used for the error-raising test), matching
+tests/test_passes.py's existing convention of the file being runnable
+directly with `python tests/test_equivalence.py` and no hard pytest
+dependency in requirements.txt.
