@@ -4,8 +4,10 @@ correctly: identical circuits compare equal, functionally different
 circuits compare unequal, global-phase-only differences are still
 reported equivalent (the entire reason Operator.equiv() is used instead
 of exact matrix equality), per-pass and full-pipeline checking both work,
-and a non-unitary circuit raises a clear EquivalenceCheckError instead of
-an opaque Qiskit error.
+a non-unitary circuit raises a clear EquivalenceCheckError instead of an
+opaque Qiskit error, and -- per docs/roadmap.md Phase 3 M1 -- that a
+deliberately broken pass is actually caught (not just that correct passes
+pass), both standalone and running through the full PassManager.
 
 DEPENDENCIES:
 - Internal: optimizer.equivalence (EquivalenceCheckError,
@@ -15,6 +17,14 @@ DEPENDENCIES:
 - External: qiskit (`qiskit.circuit.QuantumCircuit`); `math` (stdlib);
   pytest, if present, for test discovery (not required — plain runnable
   script too)
+
+MODULE-LEVEL HELPERS:
+  _silently_corrupting_pass(circuit) -> QuantumCircuit
+    - Stands in for a hypothetical buggy pass: matches the
+      `(circuit) -> circuit` calling convention exactly, but appends an
+      extra X gate that changes the circuit's unitary. Used by both new
+      tests below to simulate the exact failure mode equivalence checking
+      exists to catch.
 
 FUNCTIONS:
   test_identical_circuits_are_equivalent() -> None
@@ -42,6 +52,24 @@ FUNCTIONS:
       and asserts check_pipeline_equivalence reports the result
       equivalent to the original.
 
+  test_check_pass_equivalence_catches_a_deliberately_broken_pass() -> None
+    - Runs _silently_corrupting_pass via check_pass_equivalence and
+      asserts it reports equivalent=False (not True) -- proves the safety
+      net actually flags a bad transform, not just that it stays quiet on
+      already-correct ones. Per docs/roadmap.md Phase 3 M1's explicit
+      ask: "write one test that intentionally breaks a circuit's behavior
+      and confirms equivalence checking correctly flags it."
+
+  test_pipeline_equivalence_catches_a_broken_pass_mixed_with_real_ones() -> None
+    - Builds a temporary registry (pass_registry plus one extra "BROKEN"
+      entry mapped to _silently_corrupting_pass), runs
+      ["P1", "BROKEN", "P6"] through a real PassManager, and asserts
+      check_pipeline_equivalence reports False on the result. Same
+      guarantee as the test above, but exercised through the full
+      execution path main.py actually uses (PassManager.run() ->
+      check_pipeline_equivalence), not just the low-level helper
+      function in isolation.
+
   test_non_unitary_circuit_raises_clear_error() -> None
     - Builds a circuit with a measurement and asserts circuits_equivalent
       raises EquivalenceCheckError (caught manually via try/except, not
@@ -59,7 +87,9 @@ by any other project module.
 STATUS: implemented — covers optimizer/equivalence.py's public API
 (circuits_equivalent, check_pass_equivalence, check_pipeline_equivalence,
 EquivalenceCheckError) with both positive and negative cases, including
-the full six-pass pipeline end to end.
+the full six-pass pipeline end to end, plus the Phase 3 "deliberately
+broken pass" safety-net proof at both the single-pass and full-pipeline
+level.
 
 NOTES: Deliberately avoids importing pytest at module scope (only
 try/except + AssertionError is used for the error-raising test), matching

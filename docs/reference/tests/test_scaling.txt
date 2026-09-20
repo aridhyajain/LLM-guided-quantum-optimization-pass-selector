@@ -1,0 +1,77 @@
+FILE: tests/test_scaling.py
+PURPOSE: Verifies the pipeline holds up at 8-12 qubits (docs/roadmap.md
+Phase 3 M1), using two new circuits added to input/ for this: a 10-qubit
+QFT (input/qft_10q.qasm, realistic/densely-entangled, no deliberate
+redundancy) and a 12-qubit deliberately-redundant circuit
+(input/redundant_12q.qasm, the example.qasm idea scaled up). Confirms all
+six passes run without error and the full pipeline stays equivalent to
+the original at this scale. See "Phase 3 Scaling Notes" in
+docs/architecture.md for the actual timing/behavior findings this file
+was written to produce.
+
+DEPENDENCIES:
+- Internal: optimizer.equivalence (circuits_equivalent),
+  optimizer.pass_manager (PassManager), parser (load_qasm), passes
+  (pass_registry)
+- External: qiskit (`qiskit.circuit.QuantumCircuit`); `time` (stdlib, for
+  the manual-run timing report only); pytest, if present, for test
+  discovery (not required — plain runnable script too)
+
+MODULE-LEVEL:
+  INPUT_DIR, LARGE_CIRCUITS -- paths to input/qft_10q.qasm and
+    input/redundant_12q.qasm.
+  ALL_PASSES = list(pass_registry.keys())
+
+FUNCTIONS:
+  test_each_pass_runs_without_error_on_larger_circuits() -> None
+    - For each of the two large circuits, calls every pass_registry entry
+      directly on a fresh load and asserts it returns a QuantumCircuit.
+      Fast for P1/P2/P3/P5/P6; P4 (TemplateOptimization) is the slow part
+      here (~10-47s per circuit on the development machine — see
+      docs/architecture.md's Phase 3 Scaling Notes).
+
+  test_full_pipeline_stays_equivalent_on_larger_circuits() -> None
+    - For each large circuit: runs the full P1-P6 sequence via a real
+      PassManager, asserts every pass executed (none failed) and the
+      qubit count is unchanged, then asserts circuits_equivalent(original,
+      result) is True. This is the expensive part of the file — building
+      two Operator matrices for a 10-12 qubit circuit costs several to
+      tens of seconds each (exponential in qubit count by construction;
+      not a bug).
+
+  _run_manually() -> None
+    - For each large circuit: prints qubit/gate/depth stats, times each
+      pass standalone, times the full pipeline run, and times the final
+      equivalence check — the exact numbers that fed docs/architecture.md's
+      "Phase 3 Scaling Notes" section. Not asserted against fixed
+      thresholds (hardware-dependent); this is a reporting tool, not a
+      pass/fail check.
+
+USED BY: run directly during development (`python tests/test_scaling.py`)
+or via `pytest tests/` (also picked up by `pytest tests/test_scaling.py`
+on its own). Not imported by any other project module.
+
+STATUS: implemented — both tests pass (verified: ~129s combined wall time
+on the development machine across both large circuits). Circuit
+generation itself is not part of this file or the test suite (the two
+.qasm files are checked into input/ directly, generated once via a
+one-off script, matching input/example.qasm's own convention of being a
+static checked-in fixture, not generated at test time).
+
+NOTES:
+- **This file is deliberately excluded from "the fast test suite" by
+  convention, not by pytest configuration** (no pytest.ini/marker setup
+  exists in this project) — run it separately
+  (`pytest tests/test_scaling.py`) when you want the at-scale signal, and
+  `pytest tests/ --ignore=tests/test_scaling.py` for the normal fast
+  loop. See its own module docstring for the same guidance.
+- Does not hardcode expected depth/gate-count values for the two large
+  circuits in the pytest-discovered tests (unlike tests/test_passes.py's
+  small hand-built circuits) because the whole point of this file is
+  measuring real, occasionally circuit-dependent behavior (e.g. P4
+  increased depth on qft_10q rather than reducing it — see
+  docs/architecture.md) rather than pinning down one expected outcome;
+  pinning brittle exact numbers here would make the test fail on a
+  legitimate (if suboptimal) Qiskit-version behavior change rather than
+  on an actual regression. Correctness (equivalence + no crashes) is what
+  is actually asserted.

@@ -5,6 +5,10 @@ Update this file whenever a design decision changes, regardless of which tool
 (Claude Code, Antigravity, Codex, or a fresh chat) made the change. Any AI 
 coding tool working on this repo should read this file first before writing code.
 
+See `docs/reproducibility.md` for exact setup/versioning steps and this
+project's non-determinism review (M1 scope: `passes/`, `optimizer/`,
+`parser/`).
+
 ---
 
 ## Pipeline
@@ -170,14 +174,115 @@ Metrics (`evaluation/metrics.py` — currently only gate_count and depth,
       save comparison against the fixed baseline. Blocked only on
       `llm/client.py` and a richer `evaluation/metrics.py` merging in
       from M2/M3 (see `docs/reference/root/main.txt`)
-- [ ] Test suite — `tests/test_passes.py` now covers all six passes
-      (standalone + a genuine-transformation test per P4/P5/P6);
-      `tests/test_equivalence.py` and `tests/test_pass_manager.py` added
-      for the equivalence-checking and graceful-failure-handling work
-      above. Still needs: broader per-pass equivalence coverage across
-      more circuit shapes, and coverage for `llm/`/`evaluation/` once
-      those merge in (Phase 3 scope, `docs/roadmap.md`)
+- [x] Test suite, M1 scope (Phase 3) — `tests/test_passes.py` now covers a
+      "does something" AND a "does nothing" case for every one of P1-P6;
+      `tests/test_equivalence.py` adds a deliberately-broken-pass test
+      (proves the equivalence safety net actually flags a bad transform,
+      not just that it passes on correct code) at both the single-pass
+      and full-pipeline level; `tests/test_edge_cases.py` (new) covers
+      empty circuits, single-gate circuits, measurement-only circuits,
+      and a reset-only circuit; `tests/test_scaling.py` (new) verifies
+      all six passes and full-pipeline equivalence on 8-12 qubit circuits
+      (see "Phase 3 Scaling Notes" below). `tests/test_pass_manager.py`
+      unchanged from Phase 2. Still open: coverage for `llm/`/
+      `evaluation/` once those merge in — that's M2/M3 scope, not M1's.
+- [x] Reproducibility, M1 scope (Phase 3) — `requirements.txt` now pins
+      exact installed versions (`qiskit==2.5.2`, `matplotlib==3.11.1`,
+      `pandas==3.0.3`, `python-dotenv==1.2.2`, `openai==3.7.0`,
+      `pytest==9.1.0`); reviewed `passes/`/`optimizer/` for
+      non-determinism (no RNG/seeding anywhere; pass execution order is
+      always driven by the explicit `sequence` list, never dict
+      iteration order) and documented the one deliberately-fixed numeric
+      parameter (`circuits_equivalent`'s `rtol`/`atol` defaults) and the
+      known out-of-scope non-determinism sources (BLAS/platform floating
+      -point rounding, untracked transitive deps) in
+      `docs/reproducibility.md`. LLM-side determinism/seeding is
+      explicitly out of scope here — that's M2's (`docs/roadmap.md`
+      Phase 2 M2).
+- [x] Larger-circuit testing, M1 scope (Phase 3) — see "Phase 3 Scaling
+      Notes" below; `input/qft_10q.qasm` (10 qubits) and
+      `input/redundant_12q.qasm` (12 qubits) added.
 - [ ] Experiment scripts (`experiments/` is empty)
+
+---
+
+## Phase 3 Scaling Notes (M1)
+
+Per `docs/roadmap.md` Phase 3 M1 ("test on larger circuits, 8-12 qubits").
+Two new circuits were added to `input/` for this:
+`qft_10q.qasm` (10-qubit Quantum Fourier Transform, 250 gates, depth 72 —
+a realistic, densely-entangled circuit with no deliberately-planted
+redundancy) and `redundant_12q.qasm` (12 qubits, 138 gates, depth 42 —
+the `example.qasm` idea scaled up, with dense deliberate redundancy:
+adjacent inverse pairs, identity-equivalent rotations, consecutive-rotation
+runs, an embedded NCT template identity, and entangling CX runs, so P1-P6
+each have real work to do). Numbers below are from one run on the
+development machine (Windows, Python 3.13.5, qiskit 2.5.2) — treat exact
+timings as illustrative, not a guaranteed bound on other hardware; see
+`tests/test_scaling.py` to reproduce.
+
+**Correctness holds at this scale.** All six passes ran without error on
+both circuits, individually and via the full `PassManager` pipeline, and
+`check_pipeline_equivalence`/`circuits_equivalent` (`Operator.equiv()`)
+confirmed the optimized output stayed equivalent to the original in every
+case — no false negatives or silent breakage.
+
+**Performance does NOT hold uniformly — two specific bottlenecks, both
+worth knowing about before running experiments at this scale:**
+
+1. **P4 (`TemplateOptimization`) scales far worse than P1/P2/P3/P5/P6.**
+   Standalone, on the *unreduced* input circuit: ~1.4 ms on the 2-qubit
+   `example.qasm`, ~10.5 s on `redundant_12q.qasm` (12 qubits, 138 gates),
+   ~46.6 s on `qft_10q.qasm` (10 qubits, 250 gates) — a ~30,000x slowdown
+   for a ~35x increase in gate count. Every other pass stayed in the
+   single-digit-millisecond range on both large circuits. **Pass order
+   matters a lot for P4's real-world cost**: run after P1-P3 have already
+   shrunk the circuit (as happens in the normal P1→P6 pipeline), P4's
+   share of the full `redundant_12q.qasm` pipeline run dropped to a
+   fraction of its 10.5 s standalone cost (full 6-pass pipeline: 3.3 s
+   total). Scheduling cheap reductive passes before P4 is a real,
+   measurable optimization for pipeline wall-clock time, not just a
+   theoretical one.
+2. **Operator-based equivalence checking is the single most expensive
+   step at 12 qubits, and it's exponential by construction.**
+   `Operator(circuit)` construction time: ~1 ms at 2 qubits, ~5.3-6.7 s at
+   10 qubits, ~37-39 s at 12 qubits (a 2^n × 2^n matrix, so ~4x cost per
+   added qubit is expected, not a bug). `circuits_equivalent` builds two
+   of these per call. This means the *safety net itself* is already the
+   dominant cost of a full pipeline run by 12 qubits — the roadmap's
+   declared "8-12 qubits" ceiling for Phase 3 is close to where exact
+   `Operator`-based checking stops being practical for routine/CI use;
+   anything meaningfully past it (14+ qubits) would need a different
+   equivalence strategy (e.g. sampling-based or restricting to
+   structural/simulator-based checks) rather than this module's exact
+   approach. Not a change made in this phase — flagging it as a known
+   ceiling for whoever scales circuit size further.
+
+**One genuine negative result, reported per `docs/roadmap.md`'s "don't
+hide negative results" rule:** on `qft_10q.qasm`, P4 left gate counts
+completely unchanged (`u3`/`cx` counts identical before and after — it
+found no NCT template matches, unsurprising since QFT has no NOT/CNOT/
+Toffoli-style structure) but still **increased circuit depth from 72 to
+88** (+22%), and neither P5 nor P6 recovered it afterward. The result
+remains functionally correct (`circuits_equivalent` verified `True`
+throughout, confirmed at every intermediate step), so this is not a
+correctness bug — it's a case where the current pipeline's "optimization"
+made a real circuit strictly worse on a metric this project explicitly
+measures, while spending ~46 s doing it and finding nothing to show for
+it. Worth keeping in mind for Phase 3's write-up ("we didn't beat X on
+raw optimization" framing) and worth re-checking if `TemplateOptimization`
+or its template set changes later. By contrast, on `redundant_12q.qasm`
+the full pipeline behaved exactly as intended: depth went 42 → 41 → 37 →
+34 → 34 → 34 → 34 across P1→P6, monotonically non-increasing, ending at a
+19% depth reduction and a real gate-count drop in every pass except P5/P6
+(which had nothing left to do by that point).
+
+`tests/test_scaling.py` encodes the correctness half of this (all six
+passes run error-free + full-pipeline equivalence holds) as real,
+reproducible tests; it's deliberately kept out of `tests/test_passes.py`
+et al. because it is slow (~60-130 s total, dominated by the two
+bottlenecks above) — see that file's docstring for how to run it
+separately from the fast suite.
 
 ---
 

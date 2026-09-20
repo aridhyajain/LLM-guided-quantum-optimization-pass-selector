@@ -2,22 +2,26 @@ FILE: tests/test_passes.py
 PURPOSE: Verifies all six passes (P1-P6) run standalone against
 input/example.qasm without error, that pass_registry matches the calling
 convention optimizer/pass_manager.py's PassManager expects
-(`pass_registry[pass_id](circuit) -> circuit`), and — for the three
-Phase 2 passes (P4-P6), which are more structurally involved than P1-P3
-— that each one demonstrably transforms a circuit it is designed to
-catch, not just "runs without crashing."
+(`pass_registry[pass_id](circuit) -> circuit`), and that every pass has
+both a "does something" test (demonstrably transforms a circuit it is
+designed to catch) and a "does nothing" test (leaves an unrelated circuit
+untouched) per docs/roadmap.md Phase 3 M1.
 
 DEPENDENCIES:
 - Internal: parser (load_qasm), passes (pass_registry),
+  passes.redundant_gate_removal (remove_redundant_gates),
+  passes.inverse_cancellation (cancel_inverse_gates),
+  passes.rotation_merging (merge_rotation_gates),
   passes.gate_pattern_simplification (simplify_gate_patterns),
   passes.depth_reduction (reduce_circuit_depth),
   passes.operation_removal (remove_unnecessary_operations),
   optimizer.equivalence (circuits_equivalent),
   optimizer.pass_manager (PassManager)
 - External: qiskit (`qiskit.circuit.QuantumCircuit`,
-  `qiskit.circuit.library.templates.nct.template_nct_4a_3`); pytest, if
-  present, for test discovery (not added to requirements.txt — the file
-  is also a plain runnable script with no pytest dependency)
+  `qiskit.circuit.library.templates.nct.template_nct_4a_3`); `math`
+  (stdlib); pytest, if present, for test discovery (not added to
+  requirements.txt as a hard import — the file is also a plain runnable
+  script)
 
 FUNCTIONS:
   test_parser_loads_example_circuit() -> None
@@ -26,7 +30,7 @@ FUNCTIONS:
 
   test_each_pass_runs_standalone() -> None
     - Loads a fresh copy of the example circuit for each entry in
-      pass_registry (now all six: P1-P6) and asserts calling the pass
+      pass_registry (all six: P1-P6) and asserts calling the pass
       function returns a QuantumCircuit.
 
   test_pass_manager_runs_full_sequence() -> None
@@ -37,48 +41,101 @@ FUNCTIONS:
       canonical P1->P6 order even if pass_registry's dict insertion
       order ever changes.)
 
+  test_p1_removes_identity_equivalent_gate() -> None
+    - RZ(2*pi) then H: RemoveIdentityEquivalent drops the RZ (identity up
+      to global phase), leaving just the H. "Does something" case for P1.
+
+  test_p1_removes_diagonal_gate_before_measurement() -> None
+    - H; Z; measure: RemoveDiagonalGatesBeforeMeasure drops the Z (diagonal,
+      immediately before measurement). Second "does something" case for
+      P1, covering its other sub-pass.
+
+  test_p1_does_nothing_when_no_redundant_gates() -> None
+    - H; CX, no measurement: neither sub-pass has anything to remove.
+      "Does nothing" case for P1.
+
+  test_p2_cancels_adjacent_inverse_pair() -> None
+    - H; H; X: the H;H pair cancels, leaving just X. "Does something"
+      case for P2.
+
+  test_p2_does_nothing_when_no_inverse_pairs() -> None
+    - H; CX: no adjacent inverse pair exists. "Does nothing" case for P2.
+
+  test_p3_merges_consecutive_rotations() -> None
+    - Two consecutive RZ gates on one qubit re-synthesize into a single
+      gate (asserts total gate count drops to 1, not a specific gate
+      name -- Optimize1qGatesDecomposition's exact output gate name is an
+      implementation detail). "Does something" case for P3 (previously
+      untested at all).
+
+  test_p3_does_nothing_when_no_consecutive_rotations() -> None
+    - H; CX: each is already a lone gate on its qubit(s), nothing to
+      merge. "Does nothing" case for P3.
+
+  test_p4_does_nothing_below_minimum_template_size() -> None
+    - H; CX on a 2-qubit circuit: every registered NCT template needs 3+
+      qubits, so none can ever match. "Does nothing" case for P4.
+
+  test_p5_does_nothing_without_two_qubit_blocks() -> None
+    - H(0); X(1), isolated single-qubit gates on different qubits:
+      Collect2qBlocks has no same-qubit-pair run to consolidate. "Does
+      nothing" case for P5.
+
+  test_p6_does_nothing_without_barriers_or_resets() -> None
+    - H; CX, no barriers or resets present. "Does nothing" case for P6.
+
   test_p4_simplifies_a_known_nct_identity_pattern() -> None
     - Embeds template_nct_4a_3's own gate sequence (4 CX gates over 3
       qubits, a proven identity) into a larger circuit and asserts
       simplify_gate_patterns collapses it to nothing while staying
-      equivalent to the input (via circuits_equivalent). Demonstrates P4
-      catches a genuine multi-gate, non-adjacent pattern none of P1/P2/P3
-      can.
+      equivalent to the input (via circuits_equivalent). "Does something"
+      case for P4, demonstrating it catches a genuine multi-gate,
+      non-adjacent pattern none of P1/P2/P3 can.
 
-  test_p5_reduces_depth_via_commutation() -> None
+  test_p5_reduces_depth_via_block_consolidation() -> None
     - Builds CX(0,1); RZ(0.4, 0); CX(0,1) (RZ on the CX's control qubit,
-      so it commutes through) and asserts reduce_circuit_depth collapses
-      it to a single RZ, strictly reduces depth, and stays equivalent to
-      the input.
+      block net-unitary is separable) and asserts reduce_circuit_depth
+      collapses it to a single u3, strictly reduces depth, and stays
+      equivalent to the input. First "does something" case for P5.
+
+  test_p5_reduces_depth_on_a_cx_run_with_no_cancelling_pairs() -> None
+    - Four CX gates on the same pair interleaved with non-cancelling
+      1-qubit rotations: no adjacent/commutation-exposed inverse pair
+      exists, so a pure cancellation pass would be a no-op, but block
+      consolidation + resynthesis still shrinks it. Second "does
+      something" case for P5, showing it's a more general mechanism than
+      cancellation.
 
   test_p6_removes_barriers_and_redundant_leading_reset() -> None
     - Builds reset(0); h(0); barrier(); cx(0,1) and asserts
       remove_unnecessary_operations drops the reset and barrier while
-      leaving h/cx untouched.
+      leaving h/cx untouched. "Does something" case for P6.
 
   _run_manually() -> None
     - Prints gate counts/depth for the original circuit, each pass run
       individually, and the full P1->P2->P3->P4->P5->P6 sequence via
-      PassManager (uses `list(pass_registry.keys())` now instead of a
-      hardcoded 3-entry list, so it stays correct as passes are added).
+      PassManager (uses `list(pass_registry.keys())`, stays correct as
+      passes are added).
 
 USED BY: run directly during development (`python tests/test_passes.py`)
 or via `pytest tests/`. Not imported by any other project module.
 
-STATUS: implemented — covers "does it run without error" for all six
-passes individually and chained, plus dedicated behavioral tests for
-P4-P6 confirming each one performs a transformation neither of the
-others can. Still does NOT cover exhaustive equivalence testing across
-every pass on every circuit shape (that lives in
-tests/test_equivalence.py and remains a Phase 3 roadmap item to broaden
-further — "one test per pass confirming it preserves circuit
-equivalence" per docs/roadmap.md Phase 3 M1).
+STATUS: implemented — every pass (P1-P6) now has both a "does something"
+and a "does nothing" test, plus the pre-existing standalone/full-sequence
+smoke tests and P4/P5/P6's dedicated behavioral tests. Broader edge-case
+coverage (empty/single-gate/measurement-only circuits) and 8-12 qubit
+scaling coverage now live in tests/test_edge_cases.py and
+tests/test_scaling.py respectively (split out to keep this file's normal
+run fast — see those files' docstrings). Coverage for `llm/`/`evaluation/`
+remains out of scope here (M2/M3 own those modules).
 
 NOTES: Each test reloads the circuit from disk (`load_qasm(EXAMPLE_QASM)`)
-rather than reusing one instance across passes, so passes can't
-accidentally pass/fail depending on execution order or in-place mutation
-from a previous test. Further passes added beyond P6 are automatically
-covered by test_each_pass_runs_standalone (iterates pass_registry
-directly) and by _run_manually's use of `list(pass_registry.keys())`;
-test_pass_manager_runs_full_sequence's literal ID list would need a
-manual update to include a new pass ID.
+or builds a fresh small circuit inline (for the does-something/
+does-nothing pairs), rather than reusing one instance across passes, so
+passes can't accidentally pass/fail depending on execution order or
+in-place mutation from a previous test. Further passes added beyond P6
+are automatically covered by test_each_pass_runs_standalone (iterates
+pass_registry directly) and by _run_manually's use of
+`list(pass_registry.keys())`; test_pass_manager_runs_full_sequence's
+literal ID list, and any new does-something/does-nothing pair, would need
+a manual addition for a new pass ID.

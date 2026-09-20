@@ -10,6 +10,7 @@ Run directly: `python tests/test_passes.py`
 Also discoverable by pytest, if installed: `pytest tests/`
 """
 
+import math
 import sys
 from pathlib import Path
 
@@ -19,6 +20,9 @@ from qiskit.circuit import QuantumCircuit
 
 from parser import load_qasm
 from passes import pass_registry
+from passes.redundant_gate_removal import remove_redundant_gates
+from passes.inverse_cancellation import cancel_inverse_gates
+from passes.rotation_merging import merge_rotation_gates
 from passes.gate_pattern_simplification import simplify_gate_patterns
 from passes.depth_reduction import reduce_circuit_depth
 from passes.operation_removal import remove_unnecessary_operations
@@ -48,6 +52,132 @@ def test_pass_manager_runs_full_sequence():
     manager = PassManager(pass_registry)
     result = manager.run(circuit, ["P1", "P2", "P3", "P4", "P5", "P6"])
     assert isinstance(result, QuantumCircuit)
+
+
+def test_p1_removes_identity_equivalent_gate():
+    # RZ(2*pi) is the identity up to global phase -- RemoveIdentityEquivalent
+    # should drop it and leave the unrelated H alone.
+    circuit = QuantumCircuit(1)
+    circuit.rz(2 * math.pi, 0)
+    circuit.h(0)
+
+    result = remove_redundant_gates(circuit)
+
+    assert dict(result.count_ops()) == {"h": 1}
+    assert circuits_equivalent(circuit, result)
+
+
+def test_p1_removes_diagonal_gate_before_measurement():
+    # Z is diagonal and sits immediately before a measurement, so it can't
+    # affect the measured probabilities -- RemoveDiagonalGatesBeforeMeasure
+    # should drop it.
+    circuit = QuantumCircuit(1, 1)
+    circuit.h(0)
+    circuit.z(0)
+    circuit.measure(0, 0)
+
+    result = remove_redundant_gates(circuit)
+
+    assert dict(result.count_ops()) == {"h": 1, "measure": 1}
+
+
+def test_p1_does_nothing_when_no_redundant_gates():
+    # Neither H nor CX is individually identity-equivalent, and there's no
+    # measurement, so P1's two sub-passes have nothing to remove here.
+    circuit = QuantumCircuit(2)
+    circuit.h(0)
+    circuit.cx(0, 1)
+
+    result = remove_redundant_gates(circuit)
+
+    assert dict(result.count_ops()) == {"h": 1, "cx": 1}
+    assert circuits_equivalent(circuit, result)
+
+
+def test_p2_cancels_adjacent_inverse_pair():
+    circuit = QuantumCircuit(1)
+    circuit.h(0)
+    circuit.h(0)
+    circuit.x(0)
+
+    result = cancel_inverse_gates(circuit)
+
+    assert dict(result.count_ops()) == {"x": 1}
+    assert circuits_equivalent(circuit, result)
+
+
+def test_p2_does_nothing_when_no_inverse_pairs():
+    circuit = QuantumCircuit(2)
+    circuit.h(0)
+    circuit.cx(0, 1)
+
+    result = cancel_inverse_gates(circuit)
+
+    assert dict(result.count_ops()) == {"h": 1, "cx": 1}
+    assert circuits_equivalent(circuit, result)
+
+
+def test_p3_merges_consecutive_rotations():
+    # Two consecutive RZ gates on the same qubit re-synthesize into a
+    # single equivalent single-qubit gate.
+    circuit = QuantumCircuit(1)
+    circuit.rz(0.3, 0)
+    circuit.rz(0.4, 0)
+
+    result = merge_rotation_gates(circuit)
+
+    assert sum(dict(result.count_ops()).values()) == 1
+    assert circuits_equivalent(circuit, result)
+
+
+def test_p3_does_nothing_when_no_consecutive_rotations():
+    # A lone H and a CX are each already a single gate on their qubit(s)
+    # -- there's no run of consecutive single-qubit gates to merge.
+    circuit = QuantumCircuit(2)
+    circuit.h(0)
+    circuit.cx(0, 1)
+
+    result = merge_rotation_gates(circuit)
+
+    assert dict(result.count_ops()) == {"h": 1, "cx": 1}
+    assert circuits_equivalent(circuit, result)
+
+
+def test_p4_does_nothing_below_minimum_template_size():
+    # Every NCT template registered in gate_pattern_simplification.py
+    # needs 3+ qubits, so a 2-qubit circuit can never match one.
+    circuit = QuantumCircuit(2)
+    circuit.h(0)
+    circuit.cx(0, 1)
+
+    result = simplify_gate_patterns(circuit)
+
+    assert dict(result.count_ops()) == {"h": 1, "cx": 1}
+    assert circuits_equivalent(circuit, result)
+
+
+def test_p5_does_nothing_without_two_qubit_blocks():
+    # H(0) and X(1) are isolated single-qubit gates on different qubits --
+    # Collect2qBlocks has no same-qubit-pair run to consolidate.
+    circuit = QuantumCircuit(2)
+    circuit.h(0)
+    circuit.x(1)
+
+    result = reduce_circuit_depth(circuit)
+
+    assert dict(result.count_ops()) == {"h": 1, "x": 1}
+    assert circuits_equivalent(circuit, result)
+
+
+def test_p6_does_nothing_without_barriers_or_resets():
+    circuit = QuantumCircuit(2)
+    circuit.h(0)
+    circuit.cx(0, 1)
+
+    result = remove_unnecessary_operations(circuit)
+
+    assert dict(result.count_ops()) == {"h": 1, "cx": 1}
+    assert circuits_equivalent(circuit, result)
 
 
 def test_p4_simplifies_a_known_nct_identity_pattern():

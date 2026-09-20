@@ -1,0 +1,76 @@
+FILE: tests/test_edge_cases.py
+PURPOSE: Covers circuit-shape edge cases called out explicitly in
+docs/roadmap.md Phase 3 M1: empty circuits, single-gate circuits, and
+circuits containing only non-unitary operations (measurement/reset) --
+shapes not exercised by the normal 2-qubit example.qasm-based tests in
+tests/test_passes.py.
+
+DEPENDENCIES:
+- Internal: optimizer.equivalence (EquivalenceCheckError,
+  circuits_equivalent), optimizer.pass_manager (PassManager), passes
+  (pass_registry)
+- External: qiskit (`qiskit.circuit.QuantumCircuit`); pytest, if present,
+  for test discovery (not required — plain runnable script too)
+
+MODULE-LEVEL:
+  ALL_PASSES = list(pass_registry.keys()) -- the canonical P1-P6 order
+    (or however many passes are registered), reused across every test in
+    this file the same way tests/test_scaling.py does.
+
+FUNCTIONS:
+  test_all_passes_run_on_an_empty_circuit() -> None
+    - A 3-qubit circuit with zero operations run through the full
+      PassManager sequence: every pass reports as executed (none fail),
+      the result has no ops, and it's equivalent to the (also-trivial)
+      original.
+
+  test_each_pass_individually_handles_an_empty_circuit() -> None
+    - Same shape, but calls each pass_registry entry directly (bypassing
+      PassManager) to confirm each one individually returns a
+      QuantumCircuit with no ops -- isolates a per-pass failure from a
+      PassManager-level one.
+
+  test_all_passes_run_on_a_single_gate_circuit() -> None
+    - A 1-qubit circuit with just an H gate, run through the full
+      PassManager sequence: all six execute without failure and the
+      result stays equivalent to the original.
+
+  test_each_pass_individually_handles_a_single_gate_circuit() -> None
+    - Same shape, calling each pass_registry entry directly.
+
+  test_all_passes_run_on_a_measurement_only_circuit() -> None
+    - A 1-qubit circuit with just `measure(0, 0)`, no gates: all six
+      passes execute without failure and the measurement is preserved
+      (`{"measure": 1}` in the output).
+
+  test_measurement_only_circuit_equivalence_check_raises_clear_error() -> None
+    - Confirms that even though the passes ran cleanly on the
+      measurement-only circuit above, calling circuits_equivalent on
+      it afterward raises EquivalenceCheckError (it's non-unitary) rather
+      than crashing with an opaque QiskitError or silently returning a
+      meaningless answer -- matches main.py's `_safe_equivalence` wrapper
+      expectation.
+
+  test_all_passes_run_on_a_reset_only_circuit() -> None
+    - A 1-qubit circuit with just `reset(0)`: P6's
+      RemoveResetInZeroState provably drops it (the qubit is already
+      |0> by Qiskit's initial-state convention), so the full pipeline
+      collapses this to an empty circuit with no failures along the way.
+
+  _run_manually() -> None
+    - Calls every test function in sequence and prints a summary line;
+      used by the `if __name__ == "__main__"` block.
+
+USED BY: run directly during development
+(`python tests/test_edge_cases.py`) or via `pytest tests/`. Not imported
+by any other project module.
+
+STATUS: implemented — covers the four edge-case shapes docs/roadmap.md
+Phase 3 M1 calls out by name (empty, single-gate, measurement-only, and
+by extension reset-only) across both the full PassManager path and
+individual pass_registry entries.
+
+NOTES: Deliberately reuses the real `passes.pass_registry` (not a fake
+registry like tests/test_pass_manager.py's failure-injection tests) --
+the point here is confirming the real P1-P6 implementations tolerate
+these shapes, not exercising PassManager's control flow in isolation.
