@@ -4,7 +4,9 @@ a pass that raises is skipped (not propagated), the rest of the sequence
 still runs, an unknown pass ID is skipped the same way, the circuit is
 returned unmodified if every pass in the sequence fails, and
 `self.executed`/`self.failed` accurately reflect what happened and reset
-between calls to `.run()`.
+between calls to `.run()`. Also verifies `run_with_states()`'s per-pass
+before/after snapshot behavior for normal, failing, and empty sequences,
+and that adding it left `.run()` itself unaffected.
 
 DEPENDENCIES:
 - Internal: optimizer.pass_manager (PassManager)

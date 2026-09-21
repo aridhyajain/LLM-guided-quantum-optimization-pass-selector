@@ -46,14 +46,38 @@ CLASSES:
         `self.failed` instead (see STATUS for the prior behavior this
         replaces)
 
+    run_with_states(self, circuit, sequence: list[str]) -> list[dict]
+      - Same execution semantics as `run()` — same lookup, same try/except
+        graceful-failure handling, same `self.executed` / `self.failed`
+        bookkeeping (reset at the start of the call) — but instead of only
+        returning the final circuit, returns a list with one dict per
+        pass_id in `sequence` that was attempted, each shaped like:
+          {"pass_id": str, "before": circuit, "after": circuit,
+           "succeeded": bool}
+        "before" is an independent copy of the circuit immediately before
+        that pass ran; "after" is an independent copy immediately after
+        (or a copy equal to "before" if the pass failed or the pass_id was
+        unknown). Both are `circuit.copy()` snapshots, not references, so
+        a later pass mutating its input circuit in place cannot change an
+        earlier step's recorded state.
+      - Input/Output/Errors: same as `run()`, except the return value is
+        the list of per-step dicts described above instead of the final
+        circuit alone.
+      - Does not replace or alter `run()` — the two methods are
+        independent; existing callers of `run()` are unaffected.
+
   self.executed: list[str] — pass IDs that ran successfully on the most
-    recent `run()` call, in order.
+    recent `run()` or `run_with_states()` call, in order.
   self.failed: list[tuple[str, str]] — (pass_id, reason) pairs for passes
-    that were unknown or raised, from the most recent `run()` call.
+    that were unknown or raised, from the most recent `run()` or
+    `run_with_states()` call.
 
 USED BY: called from main.py's run_pipeline() (once for the LLM-selected
 sequence, once for evaluation.baseline.FIXED_SEQUENCE); exercised directly
-by tests/test_passes.py and tests/test_pass_manager.py.
+by tests/test_passes.py and tests/test_pass_manager.py. `run_with_states()`
+is used by evaluation/explanation_consistency.py (M3, branch m3-llm) to
+compare LLM-generated explanations against actual per-pass circuit
+changes.
 
 STATUS: implemented and verified — graceful failure handling (Phase 2
 roadmap item) is done. Previously (pre-Phase-2), an unknown pass_id raised

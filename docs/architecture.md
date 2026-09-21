@@ -130,7 +130,11 @@ Metrics (`evaluation/metrics.py` — currently only gate_count and depth,
 - [x] Basic validator (`llm/validator.py`)
 - [x] Pass manager execution loop (`optimizer/pass_manager.py`), now with
       graceful per-pass failure handling — an exception (or unknown pass
-      ID) is caught, logged, and skipped rather than crashing the run;
+      ID) is caught, logged, and skipped rather than crashing the run.
+      Also exposes `run_with_states()` alongside `run()`, returning
+      per-pass before/after circuit snapshots (independent copies) plus a
+      success flag, for M3's `evaluation/explanation_consistency.py` on
+      `m3-llm` to check LLM explanations against what a pass actually did;
       see `docs/reference/optimizer/pass_manager.txt`
 - [ ] Actual LLM API integration — implemented on `origin/m2-llm`
       (`llm/client.py`, not yet merged into this branch); `main.py`
@@ -184,7 +188,8 @@ Metrics (`evaluation/metrics.py` — currently only gate_count and depth,
       and a reset-only circuit; `tests/test_scaling.py` (new) verifies
       all six passes and full-pipeline equivalence on 8-12 qubit circuits
       (see "Phase 3 Scaling Notes" below). `tests/test_pass_manager.py`
-      unchanged from Phase 2. Still open: coverage for `llm/`/
+      also now covers `run_with_states()` (normal, failing-pass, and
+      empty-sequence cases). Still open: coverage for `llm/`/
       `evaluation/` once those merge in — that's M2/M3 scope, not M1's.
 - [x] Reproducibility, M1 scope (Phase 3) — `requirements.txt` now pins
       exact installed versions (`qiskit==2.5.2`, `matplotlib==3.11.1`,
