@@ -1,0 +1,47 @@
+FILE: evaluation/benchmark.py
+PURPOSE: Compare an original circuit against an optimized circuit and
+package the result (raw metrics, computed improvements, and timing) into
+a single benchmark record for a given optimization method.
+
+DEPENDENCIES:
+- Internal: evaluation/metrics.py (circuit_metrics, calculate_metrics)
+- External: qiskit (QuantumCircuit, imported for type context; time
+  (perf_counter) for timing the evaluation itself)
+
+FUNCTIONS:
+  run_benchmark(original_circuit, optimized_circuit, method_name) -> dict
+    - Computes metrics for both circuits, derives improvement percentages,
+      and times how long the metric computation itself took.
+    - Input:
+        original_circuit (QuantumCircuit): the circuit before optimization
+        optimized_circuit (QuantumCircuit): the circuit after optimization
+        method_name (str): label for which optimization approach produced
+          optimized_circuit (e.g. "fixed_baseline", "llm_selected",
+          "qiskit_o3") — used to distinguish results when comparing
+          multiple methods against the same original circuit
+    - Output: dict with keys:
+        "method": str — echoes method_name
+        "original": dict — circuit_metrics(original_circuit) output
+          (gate_count, depth, cnot_count)
+        "optimized": dict — circuit_metrics(optimized_circuit) output
+        "improvements": dict — calculate_metrics() output (percentage
+          reductions per metric, from evaluation/metrics.py)
+        "evaluation_time_seconds": float — wall-clock time to compute
+          the metrics (NOT the time to run the optimization passes
+          themselves — this only times circuit_metrics() calls)
+    - Side effects: none
+    - Errors: will raise if circuit_metrics() raises (e.g. malformed
+      circuit input) — see evaluation/metrics.py for details
+
+USED BY: intended to be called once per (original, optimized, method)
+triple when comparing multiple optimization strategies (fixed baseline,
+LLM-selected sequence, Qiskit O2/O3) against the same circuit — likely
+from experiments/ or main.py's comparison step.
+
+STATUS: implemented and functional.
+
+NOTES: "evaluation_time_seconds" measures only metric computation, not
+the cost of actually running the optimization passes — if pass execution
+time is needed for comparison (e.g. to discuss LLM API latency overhead
+vs. a fixed pipeline), that must be timed separately, likely where passes
+are actually invoked (optimizer/pass_manager.py), not here.

@@ -1,0 +1,99 @@
+FILE: evaluation/explanation_consistency.py
+PURPOSE: Score whether the LLM's stated reasoning for choosing each pass
+matches that pass's actual measured effect on the circuit. This is the
+project's core novel contribution (per docs/roadmap.md Phase 3) — it
+distinguishes plausible-sounding-but-wrong LLM reasoning from reasoning
+that's actually backed by what happened to the circuit.
+
+DEPENDENCIES:
+- Internal: evaluation/metrics.py (circuit_metrics)
+- External: none directly, but depends at integration time on
+  optimizer/pass_manager.py's PassManager.run_with_states() to supply
+  the per-pass before/after circuit states this module verifies against
+
+CONSTANTS:
+  PASS_RULES: dict[str, dict]
+    - Maps each pass ID (P1-P6) to:
+        "keywords": list[str] — words/phrases in the LLM's explanation
+          that signal it's making a claim relevant to that pass (e.g.
+          P2's keywords include "inverse", "cancel", "cancellation")
+        "metrics": list[str] — which circuit_metrics() key(s) should
+          show improvement if the pass's claimed effect is real (e.g.
+          P5 checks "depth")
+
+FUNCTIONS:
+  _normalise_text(text) -> str
+    - Lowercases and strips an explanation string; returns "" for None.
+
+  _has_relevant_keyword(explanation, keywords) -> bool
+    - True if any keyword appears as a substring of the normalised
+      explanation text.
+
+  _metric_decreased(before, after, metric) -> bool
+    - True if after[metric] < before[metric] (simple decrease check).
+
+  verify_pass_explanation(pass_id, explanation, before, after) -> dict
+    - Verifies one pass's explanation against its actual before/after
+      circuit state.
+    - Input: pass_id (str, e.g. "P2"); explanation (str, the LLM's stated
+      reasoning for choosing this pass); before, after (QuantumCircuit —
+      circuit state immediately before/after this specific pass ran,
+      as produced by PassManager.run_with_states())
+    - Output: dict with keys: pass_id, consistent (bool — True only if
+      BOTH a relevant keyword was mentioned AND the expected metric(s)
+      improved), keyword_match (bool), measurable_effect (bool),
+      metric_results (dict per metric), before_metrics, after_metrics
+      (full circuit_metrics() dicts). If pass_id is unknown, returns
+      {"pass_id", "consistent": False, "reason": "Unknown pass ID."}
+    - Side effects: none
+    - Errors: none raised directly; propagates errors from circuit_metrics()
+
+  verify_explanations(sequence, reasoning, states) -> dict
+    - Verifies every pass in an LLM-selected sequence.
+    - Input: sequence (list[str], ordered pass IDs from the LLM's output);
+      reasoning (dict, pass ID -> explanation string, from the LLM's
+      output); states (list[dict], the output of
+      PassManager.run_with_states() — each entry shaped
+      {"pass_id", "before", "after", "succeeded"})
+    - Output: dict with "results" (dict, pass_id -> verify_pass_explanation
+      output) and "score" (float, from score_explanation_consistency())
+    - If a pass_id in sequence has no matching entry in states, records
+      {"consistent": False, "reason": "No execution state found for this
+      pass."} for it rather than raising
+    - Side effects: none
+    - Errors: none raised directly
+
+  score_explanation_consistency(results) -> float
+    - Proportion of passes where "consistent" is True, in [0.0, 1.0].
+    - Input: results (dict, pass_id -> verification result dict)
+    - Output: float; returns 0.0 if results is empty
+    - Side effects: none
+    - Errors: none
+
+USED BY: intended to be called after a full pipeline run (LLM selection
+-> validation -> PassManager.run_with_states() execution) to score how
+trustworthy the LLM's stated reasoning was for that run — likely from
+experiments/ or a Phase 3 evaluation script, aggregated across the
+circuit test set to report an overall explanation-consistency rate.
+
+STATUS: implemented — a real per-pass verification, not the earlier
+keyword-scan-on-raw-final-circuit approach it replaced. Requires
+PassManager.run_with_states() (added on m1-quantum-passes) to supply
+per-pass before/after states; confirm this integration actually works
+end-to-end after all branches are merged, since it has only been tested
+in isolation on each branch separately so far.
+
+NOTES: Known limitation — keyword matching is substring-based and has no
+concept of negation. An explanation like "this pass does NOT reduce
+depth" (a legitimate, correct claim that a pass had no relevant effect)
+would still register a "depth" keyword match, potentially producing a
+misleading keyword_match=True even though the LLM's actual claim was
+negative. This is a deliberate scope simplification (proper claim/negation
+parsing is out of scope for this project) rather than a bug — worth
+stating plainly if asked about it, rather than treating it as something
+to silently fix. "consistent" requires BOTH keyword_match AND
+measurable_effect to be True; a pass can fail this check either by
+giving reasoning irrelevant to what it actually did, or by giving
+relevant reasoning that isn't backed by a measurable improvement — both
+are meaningful, distinct failure modes worth reporting separately, not
+just as a single pass/fail number.
