@@ -1,0 +1,72 @@
+FILE: passes/gate_pattern_simplification.py
+PURPOSE: Implements P4 (Gate Pattern Simplification) by wrapping Qiskit's
+built-in TemplateOptimization pass, per docs/architecture.md's rule to
+check `qiskit.transpiler.passes` before writing gate-level logic by hand.
+
+DEPENDENCIES:
+- Internal: none
+- External: qiskit (`qiskit.circuit.QuantumCircuit`, `qiskit.transpiler.
+  PassManager`, `qiskit.transpiler.passes.TemplateOptimization`,
+  `qiskit.circuit.library.templates.nct.template_nct_4a_1/4a_2/4a_3/
+  4b_1/4b_2`)
+
+MODULE-LEVEL CONSTANTS:
+  _NCT_TEMPLATES: list[QuantumCircuit]
+    - The five 3-4 qubit NCT (NOT/CNOT/Toffoli) identity templates used
+      by TemplateOptimization: template_nct_4a_1 (5q, CCX*4),
+      template_nct_4a_2 (4q, CCX*2+CX*2), template_nct_4a_3 (3q, CX*4),
+      template_nct_4b_1 (4q, CCX*4), template_nct_4b_2 (3q, CCX*2+CX*2).
+      Built once at import time (cheap; these are small fixed circuits).
+
+FUNCTIONS:
+  simplify_gate_patterns(circuit) -> QuantumCircuit
+    - Runs qiskit.transpiler.passes.TemplateOptimization(template_list=
+      _NCT_TEMPLATES) via a local PassManager. TemplateOptimization scans
+      the circuit's DAG-dependency graph for subgraphs matching one of the
+      supplied templates (each template circuit is itself proven to
+      implement the identity) and substitutes a cheaper equivalent.
+      Templates needing more qubits than the circuit has are silently
+      skipped by TemplateOptimization itself (not an error).
+    - Input: `circuit` — qiskit.circuit.QuantumCircuit
+    - Output: a new QuantumCircuit with matched patterns substituted
+    - Side effects: none (does not mutate the input in place)
+    - Errors: propagates whatever qiskit.transpiler.PassManager.run raises
+      on malformed input (not expected for a valid QuantumCircuit);
+      TranspilerError if a supplied template circuit does not itself
+      evaluate to the identity (not possible here — the NCT templates are
+      Qiskit-provided and pre-verified)
+
+USED BY: registered as pass_registry["P4"] in passes/__init__.py, called
+by optimizer/pass_manager.py's PassManager.run(); exercised directly by
+tests/test_passes.py.
+
+STATUS: implemented and verified. On input/example.qasm (2 qubits) it is
+a no-op — every included template needs 3+ qubits, so TemplateOptimization
+skips all of them; this is the intended trade-off (see NOTES). Verified to
+genuinely transform a circuit in tests/test_passes.py::
+test_p4_simplifies_a_known_nct_identity_pattern, which embeds
+template_nct_4a_3's own 4-CX/3-qubit gate sequence into a larger circuit
+and confirms it collapses to nothing (depth 5 -> 1, and the result stays
+equivalent to the input per optimizer/equivalence.py).
+
+SCOPE — deliberately excludes the trivial 2-qubit NCT templates
+(template_nct_2a_1/2/3, which are literally X;X or CX;CX == identity):
+including them would make P4 partially re-detect the same adjacent
+self-inverse pairs P2 (InverseCancellation) already handles. Only the
+3-5 qubit templates are used, which catch multi-gate CX/CCX identities
+spanning 3+ qubits — patterns none of P1 (single-gate/pre-measurement),
+P2 (adjacent pairs only), P3 (1-qubit resynthesis), P5 (commutation-based
+cancellation), or P6 (barrier/reset removal) can see.
+
+NOTES:
+- Qiskit ships 47 NCT templates total (2-9 qubits, in
+  qiskit.circuit.library.templates.nct); only 5 are used here to keep
+  TemplateOptimization's matching runtime small (its internal search tree
+  grows with template count and qubit count) while still demonstrating
+  genuine, non-overlapping pattern substitution. If P4's coverage needs
+  broadening later, add more `template_nct_*` entries to _NCT_TEMPLATES
+  rather than hand-writing pattern-matching logic.
+- On any circuit with fewer than 3 qubits (like input/example.qasm), P4
+  is currently a guaranteed no-op — this mirrors the precedent already
+  set by P1 (also documented as a no-op on that specific example
+  circuit); it does not indicate a bug.

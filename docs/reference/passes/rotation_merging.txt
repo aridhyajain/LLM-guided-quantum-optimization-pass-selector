@@ -1,0 +1,76 @@
+FILE: passes/rotation_merging.py
+PURPOSE: Implements P3 (Rotation Gate Merging) by wrapping Qiskit's
+built-in Optimize1qGatesDecomposition pass, per docs/architecture.md's
+note that "Optimize1qGatesDecomposition / CommutativeCancellation cover
+much of this."
+
+DEPENDENCIES:
+- Internal: none
+- External: qiskit (`qiskit.circuit.QuantumCircuit`, `qiskit.transpiler.
+  PassManager`, `qiskit.transpiler.passes.Optimize1qGatesDecomposition`)
+
+FUNCTIONS:
+  merge_rotation_gates(circuit) -> QuantumCircuit
+    - Runs Qiskit's Optimize1qGatesDecomposition pass (default basis /
+      target, i.e. `basis=None, target=None`), which re-synthesizes each
+      run of consecutive single-qubit gates on the same qubit into a
+      minimal equivalent decomposition — merging consecutive rotations
+      into as few gates as possible.
+    - Input: `circuit` — qiskit.circuit.QuantumCircuit
+    - Output: a new QuantumCircuit with consecutive same-qubit
+      single-qubit gates merged
+    - Side effects: none (does not mutate the input in place)
+    - Errors: propagates whatever qiskit.transpiler.PassManager.run raises
+      on malformed input (not expected for a valid QuantumCircuit)
+
+USED BY: registered as pass_registry["P3"] in passes/__init__.py, called
+by optimizer/pass_manager.py's PassManager.run(); exercised directly by
+tests/test_passes.py.
+
+STATUS: implemented and verified — on input/example.qasm, this pass
+collapses the entire single-qubit gate history on q[0] (`h; h; rz; rz`)
+and on q[1] (`x; x`) into a single `u1` gate before the `cx`, reducing
+gate count from {h:2, x:2, rz:2, cx:1} to {u1:1, cx:1} and depth from 5
+to 2. On this particular circuit, running P3 alone reaches the exact
+same end state as the full P1->P2->P3 pipeline — see the re-synthesis
+explanation below for why, and why that's circuit-specific rather than
+a general property. Ordering in a multi-pass sequence still matters for
+other circuits and is the LLM's job to choose (per docs/architecture.md's
+"LLM = Planner" principle), not this file's.
+
+IMPORTANT — this is a full re-synthesis pass, not a narrow "merge
+consecutive rotations" pass: Optimize1qGatesDecomposition collects every
+maximal run of consecutive single-qubit gates on a qubit (of ANY type —
+H, X, RZ, whatever they are), computes that run's net 2x2 unitary, and
+re-synthesizes it from scratch into a minimal-gate decomposition in a
+target basis (U1/U2/U3 or similar by default, or a hardware basis if
+`target=` is given). It does not algebraically simplify the original
+gate sequence — the output gate type can be completely different from
+the inputs (e.g. h;h;rz;rz -> a single u1 above), and a run whose net
+effect is the identity can vanish entirely (x;x -> nothing above,
+consumed with no replacement gate). That's why it can match or beat the
+combined output of P1 and P2 run first, on some circuits: full
+re-synthesis incidentally also does dead-gate removal and pair
+cancellation as a side effect of recomputing the run's minimal form.
+
+Do NOT read that as "P3 alone is a general superset of P1+P2" — the
+subsumption above is circuit-specific:
+- It only touches single-qubit gate runs bounded by multi-qubit gates.
+  A diagonal gate immediately before a MID-CIRCUIT measurement (P1's
+  RemoveDiagonalGatesBeforeMeasure case) is outside this pass's scope if
+  a measurement — not a multi-qubit gate — is what ends the run; P3
+  does not know anything about measurement semantics.
+- It does not reorder or cancel gates across a two-qubit gate boundary,
+  so gates on opposite sides of, e.g., a `cx` are never in the same run
+  and never get merged.
+- It has nothing to do with P2's default inverse-pair gate list (see
+  docs/reference/passes/redundant_gate_removal.txt for the RZ-pair gap
+  that P2 leaves open) — P3 closes that gap only incidentally, as a side
+  effect of re-synthesizing the whole run, not because it targets
+  inverse pairs specifically.
+
+NOTES: Uses Qiskit's default basis/target rather than a hardware-specific
+gate set, since this project isn't targeting a specific backend in
+Phase 1. If a target backend is introduced later, pass its `Target` into
+`Optimize1qGatesDecomposition(target=...)` here rather than adding
+custom re-synthesis logic.

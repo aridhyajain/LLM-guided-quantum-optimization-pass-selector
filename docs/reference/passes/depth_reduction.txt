@@ -1,0 +1,116 @@
+FILE: passes/depth_reduction.py
+PURPOSE: Implements P5 (Circuit Depth Reduction) by wrapping three
+existing Qiskit passes run in sequence, per docs/architecture.md's rule
+to check `qiskit.transpiler.passes` before writing gate-level logic by
+hand.
+
+DEPENDENCIES:
+- Internal: none
+- External: qiskit (`qiskit.circuit.QuantumCircuit`, `qiskit.transpiler.
+  PassManager`, `qiskit.transpiler.passes.Collect2qBlocks`,
+  `qiskit.transpiler.passes.ConsolidateBlocks`,
+  `qiskit.transpiler.passes.UnitarySynthesis`)
+
+MODULE-LEVEL CONSTANTS:
+  _DEPTH_REDUCTION_BASIS: list[str] = ["u3", "cx"]
+    - The basis UnitarySynthesis decomposes consolidated blocks back
+      into. A hardware-agnostic universal basis (arbitrary single-qubit
+      unitary + CX generates all of SU(2^n)) — chosen because nothing
+      else in this project targets a specific backend or Target.
+
+FUNCTIONS:
+  reduce_circuit_depth(circuit) -> QuantumCircuit
+    - Runs three Qiskit passes in sequence via a local PassManager:
+        1. Collect2qBlocks — finds maximal runs of gates confined to the
+           same qubit pair (including interleaved 1-qubit gates on those
+           qubits) and groups each run into a "block."
+        2. ConsolidateBlocks — computes each block's net unitary and
+           replaces the whole block with one opaque `unitary` instruction.
+        3. UnitarySynthesis(basis_gates=["u3","cx"]) — decomposes each
+           consolidated unitary back into real basis gates (an arbitrary
+           2-qubit unitary needs at most 3 CX gates via the KAK/Cartan
+           decomposition, often fewer) rather than leaving an opaque
+           `unitary` object in the output circuit.
+    - Input: `circuit` — qiskit.circuit.QuantumCircuit
+    - Output: a new QuantumCircuit with consolidated/re-synthesized
+      blocks, expressed in real (non-opaque) basis gates
+    - Side effects: none (does not mutate the input in place)
+    - Errors: propagates whatever qiskit.transpiler.PassManager.run raises
+      on malformed input (not expected for a valid QuantumCircuit)
+
+USED BY: registered as pass_registry["P5"] in passes/__init__.py, called
+by optimizer/pass_manager.py's PassManager.run(); exercised directly by
+tests/test_passes.py.
+
+STATUS: implemented and verified —
+tests/test_passes.py::test_p5_reduces_depth_via_block_consolidation
+confirms CX(0,1); RZ(0.4, 0); CX(0,1) (a block with no exact inverse
+pair) collapses to a single `u3` gate, and
+test_p5_reduces_depth_on_a_cx_run_with_no_cancelling_pairs confirms a
+4-CX run with no cancelling pairs anywhere still shrinks in both gate
+count and depth. Both tests also confirm the result stays equivalent to
+the input via optimizer/equivalence.py. Also runs standalone against
+input/example.qasm without error (a no-op there — only one CX, nothing
+to consolidate).
+
+REJECTED ALTERNATIVE — CommutativeCancellation (this pass's first
+implementation) — kept here as a record of why, since the choice is not
+obvious from the Qiskit docs alone:
+  CommutativeCancellation pushes self-inverse/rotation gates through the
+  circuit via commutation before cancelling them. It DOES sometimes
+  reduce depth (e.g. it collapses CX(0,1); RZ(theta,0); CX(0,1) to a
+  single RZ when the RZ is on the control qubit). But depth reduction is
+  a side effect of gate-count reduction, not something it targets
+  directly — and it only helps when the cancelled gates happen to sit on
+  the circuit's critical path. Concrete counter-example, run directly
+  against this pass on exactly the circuit used in
+  test_p5_reduces_depth_on_a_cx_run_with_no_cancelling_pairs (4 CX gates
+  on the same pair interleaved with non-cancelling rz/rx/ry rotations —
+  no exact inverse pair exists anywhere in it, even after commutation):
+
+    before:                    ops={'cx': 4, 'rz': 1, 'rx': 1, 'ry': 1}, depth=7
+    after CommutativeCancellation: ops={'cx': 4, 'rz': 1, 'rx': 1, 'ry': 1}, depth=7  # complete no-op
+
+  A second example shows the same failure mode even when
+  CommutativeCancellation does find something to cancel: a 6-gate T
+  chain on qubit 0 (the circuit's critical path) alongside an unrelated
+  h;h pair on qubit 1 (off the critical path):
+
+    before: ops={'t': 6, 'h': 2}, depth=6   # h;h pair is off the critical path
+    after:  ops={'t': 6},         depth=6   # h;h cancelled (gate count 8->6) — depth UNCHANGED
+
+  Neither result is a corner case: circuit.depth() is a property of the
+  gate *dependency graph*, not instruction-list order (verified
+  separately: reordering two independent gates in a circuit's
+  instruction list, with no cancellation involved, left .depth()
+  completely unchanged). So any pass whose only lever is "cancel exact
+  inverse pairs exposed by commutation" can only affect depth when it
+  happens to remove something on the critical path — it has no general
+  mechanism for reducing depth on a circuit like the 4-CX example above,
+  where no cancelling pair exists at all.
+  Collect2qBlocks+ConsolidateBlocks+UnitarySynthesis has no such
+  requirement: it resynthesizes an entire block to its minimal form
+  regardless of whether any two gates in it happen to be exact inverses,
+  which is why it succeeds on both examples above where
+  CommutativeCancellation fails or only partially helps (see this file's
+  STATUS section for the current implementation's results on the same
+  4-CX circuit: real gate-count and depth reduction, not a no-op).
+
+NOTES:
+- ASAPScheduleAnalysis / ALAPScheduleAnalysis (Qiskit's literal
+  "scheduling" passes) were also considered, since docs/architecture.md's
+  original wording pointed at "scheduling/commutation passes." They
+  schedule instructions in physical time using an instruction-duration
+  map or Target, not the abstract circuit.depth() this project measures,
+  and nothing else in this codebase sets up a Target/durations — so they
+  were not used, to stay consistent with the rest of the project's
+  hardware-agnostic approach.
+- The `["u3", "cx"]` basis is a design choice, not a hard requirement:
+  if this project later needs to match a specific backend's native gate
+  set, update _DEPTH_REDUCTION_BASIS (or pass a `target=` through to
+  UnitarySynthesis) rather than hand-writing gate translation logic.
+- Collect2qBlocks/ConsolidateBlocks only affect qubit-pair blocks with 2+
+  qubits' worth of connected gates; a circuit with no 2-qubit gates at
+  all (or where every 2-qubit gate is isolated from every other) is a
+  no-op for this pass, similar to how P4 is a no-op on circuits below
+  its templates' minimum qubit count.
