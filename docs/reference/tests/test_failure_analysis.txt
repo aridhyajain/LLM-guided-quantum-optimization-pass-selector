@@ -1,0 +1,29 @@
+FILE: tests/test_failure_analysis.py
+PURPOSE: Unit test suite for Phase 3 failure mode analysis & independent validator benchmark.
+
+WHAT IS TESTED:
+- Structural failure taxonomy classification across all failure categories.
+- Independent validator capability experiment (run_validator_test_corpus):
+    - Default corpus (all 10 structural categories caught -> catch_rate = 1.0).
+    - Synthetic fixture with simulated miss -> catch_rate = 0.5, records miss details.
+    - Empty corpus -> returns None catch rate.
+- Semantic 3-State Model:
+    - SUPPORTED -> claim_supported is True.
+    - SUSPICIOUS -> claim_supported is False.
+    - NOT_CHECKABLE -> claim_supported is None (negated statements & vague quantifiers).
+- Request Grouping:
+    - Multi-attempt requests sharing explicit request_id are grouped into 1 request.
+    - Independent requests remain distinct.
+- API_EXCEPTION exclusion from validator catch rate.
+- Malformed JSONL record counting (malformed_records_skipped).
+- Deterministic analysis reproducibility across repeated runs.
+
+DEPENDENCIES:
+- Internal: experiments/failure_analysis.py, llm/validator.py
+- External: unittest, json, os, tempfile
+
+EXECUTION:
+- pytest tests/test_failure_analysis.py -v
+- python -m unittest tests/test_failure_analysis.py
+
+STATUS: done — all test cases passing offline without live API keys or network access.

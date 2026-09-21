@@ -1,0 +1,54 @@
+FILE: experiments/determinism.py
+PURPOSE: Empirical determinism experiment framework to evaluate how consistently
+the LLM returns identical pass sequences when queried repeatedly on the same circuit
+features at a controlled temperature (default temperature=0.0).
+
+DEPENDENCIES:
+- Internal:
+    - llm/client.py (select_passes, DEFAULT_MODEL, DEFAULT_TEMPERATURE)
+- External: json, logging, os, datetime, collections (standard library)
+
+FUNCTIONS:
+  calculate_determinism_metrics(sequences: list[list[str]]) -> dict
+    - Computes statistical determinism metrics over returned sequence runs.
+    - Input: `sequences` — list of pass sequence lists
+    - Output: dict with:
+        "number_of_runs": int
+        "number_of_unique_sequences": int
+        "most_common_sequence": list[str]
+        "exact_match_rate": float — fraction of runs matching most common sequence
+        "unique_sequence_counts": dict[str, int] — count breakdown per sequence
+
+  run_determinism_experiment(features: dict, n_runs=10, client=None, model=DEFAULT_MODEL,
+                             temperature=DEFAULT_TEMPERATURE, circuit_id="circuit",
+                             save_results=True, output_dir="results") -> dict
+    - Runs the determinism experiment by executing N queries with the configured temperature
+      (propagated directly through select_passes to LLMClient) and compiling metrics.
+    - Input:
+        - `features`: circuit features dictionary
+        - `n_runs`: number of repetitions (e.g. 10)
+        - `client`: optional mock/live OpenAI client
+        - `model`: model identifier
+        - `temperature`: sampling temperature (defaults to 0.0)
+        - `circuit_id`: string circuit identifier
+        - `save_results`: boolean flag to persist output to JSON
+        - `output_dir`: results directory path
+    - Output: dict containing experiment metadata, metrics, and per-run records
+    - Side effects: writes results/determinism_<circuit_id>_<timestamp>.json if save_results=True
+    - Errors: catches filesystem save errors gracefully without failing calculation
+
+METRICS DEFINED:
+- exact_match_rate:
+    exact_match_rate = count(most_common_sequence) / number_of_runs
+    A score of 1.0 indicates complete consistency across all evaluated runs.
+
+IMPORTANT NOTE ON DETERMINISM:
+- Temperature=0.0 is used as a controlled configuration to measure observed consistency.
+- It does NOT mathematically guarantee deterministic LLM behavior across different hardware/backends.
+
+USED BY:
+- evaluation / benchmarking scripts (Phase 2 M2/M3)
+- test suite (mocked offline determinism tests in tests/test_determinism.py)
+
+STATUS: done — experiment framework, metric calculation, temperature propagation,
+reproducible result saving, and mockable interfaces implemented and tested.

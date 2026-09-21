@@ -1,0 +1,113 @@
+========================================================================
+  M2 PHASE 3: EXPLANATION QUALITY & FAILURE ANALYSIS REPORT
+========================================================================
+Generated At              : 2026-09-01T15:16:43.781834+00:00
+Records Analyzed          : 365
+Malformed Records Skipped : 0
+Distinct Requests         : 259
+
+------------------------------------------------------------------------
+PART A: OBSERVED PHASE 2 TRANSCRIPT ANALYSIS
+------------------------------------------------------------------------
+Total LLM Attempts                : 365
+API Exceptions (Transport Level)  : 120 (32.88%)
+Structurally Valid Attempts       : 200
+Structurally Invalid Attempts     : 45
+Validator-Caught Structural Errors: 45
+Validator Misses (Bypassed)       : 0
+Overall Rejection Rate            : 45.21%
+
+------------------------------------------------------------------------
+REQUEST-LEVEL RETRY & FALLBACK ANALYSIS
+------------------------------------------------------------------------
+Total Compilation Requests    : 259
+Retry-Triggering Requests     : 128
+Retry-Recovered Requests      : 38
+Retry Recovery Rate           : 29.69%
+Unrecovered Fallback Requests : 45
+Fallback Rate                 : 17.37%
+
+------------------------------------------------------------------------
+FAILURE TAXONOMY DISTRIBUTION (OBSERVED TRANSCRIPTS)
+------------------------------------------------------------------------
+  - VALID                               : 170
+  - API_EXCEPTION                       : 120
+  - SEMANTICALLY_SUSPICIOUS_REASONING   : 30
+  - UNKNOWN_PASS_ID                     : 15
+  - EMPTY_SEQUENCE                      : 15
+  - INVALID_JSON                        : 15
+
+------------------------------------------------------------------------
+FEATURE-GROUNDED SEMANTIC REASONING CONSISTENCY
+------------------------------------------------------------------------
+Total Claims Evaluated        : 273
+Supported Claims (True)       : 0
+Suspicious / Contradicted     : 45
+Not Checkable (Null/Negated)  : 228
+Semantic Suspicion Rate       : 100.00%
+
+------------------------------------------------------------------------
+REPRESENTATIVE FAILURE EXAMPLES
+------------------------------------------------------------------------
+
+[API_EXCEPTION]
+  Attempt 1 (Circuit: unlabeled_circuit_5):
+    Snippet: Server unreachable
+    Detail : Server unreachable
+  Attempt 2 (Circuit: unlabeled_circuit_6):
+    Snippet: Server unreachable again
+    Detail : Server unreachable again
+
+[UNKNOWN_PASS_ID]
+  Attempt 1 (Circuit: unlabeled_circuit_10):
+    Snippet: {"sequence": ["P99"], "reasoning": {"P99": "Bad"}}
+    Detail : Unknown pass ID(s): ['P99']. Allowed catalogue: {'P2', 'P4', 'P1', 'P5', 'P6', 'P3'}
+  Attempt 1 (Circuit: unlabeled_circuit_30):
+    Snippet: {"sequence": ["P99"], "reasoning": {"P99": "Bad"}}
+    Detail : Unknown pass ID(s): ['P99']. Allowed catalogue: {'P2', 'P4', 'P1', 'P5', 'P6', 'P3'}
+
+[EMPTY_SEQUENCE]
+  Attempt 2 (Circuit: unlabeled_circuit_11):
+    Snippet: {"sequence": [], "reasoning": {}}
+    Detail : Sequence list must not be empty
+  Attempt 2 (Circuit: unlabeled_circuit_31):
+    Snippet: {"sequence": [], "reasoning": {}}
+    Detail : Sequence list must not be empty
+
+[INVALID_JSON]
+  Attempt 1 (Circuit: unlabeled_circuit_17):
+    Snippet: Not valid JSON
+    Detail : JSON parse error: Expecting value: line 1 column 1 (char 0)
+  Attempt 1 (Circuit: unlabeled_circuit_37):
+    Snippet: Not valid JSON
+    Detail : JSON parse error: Expecting value: line 1 column 1 (char 0)
+
+[SEMANTICALLY_SUSPICIOUS_REASONING]
+  Attempt 2 (Circuit: unlabeled_circuit_18):
+    Snippet: {"sequence": ["P2", "P3"], "reasoning": {"P2": "Inverse pairs detected on retry.", "P3": "Rotations detected on retry."}}
+    Detail : Contradiction with measured features
+  Attempt 1 (Circuit: unlabeled_circuit_19):
+    Snippet: {"sequence": ["P2", "P3"], "reasoning": {"P2": "Inverse pairs detected.", "P3": "Consecutive rotations detected."}}
+    Detail : Contradiction with measured features
+
+========================================================================
+PART B: INDEPENDENT VALIDATOR CAPABILITY EXPERIMENT
+========================================================================
+Test Corpus Total Cases       : 12
+Known-Invalid Test Cases      : 10
+Known-Valid Control Cases     : 2
+Known-Invalid Cases Caught    : 10
+Known-Invalid Cases Missed    : 0
+Validator Catch Rate (Corpus) : 100.00%
+
+Interpretation: Benchmarks the real validator (llm.validator.parse_and_validate)
+across all 10 structural failure categories independently of transcript agreement.
+
+========================================================================
+PART C: METHODOLOGY & M3 HANDOFF NOTES
+========================================================================
+- Flow 1 (Transcripts): Evaluates observed Phase 2 LLM behavior and retries.
+- Flow 2 (Corpus): Measures validator_catch_rate_known_invalid on a test suite.
+- 3-State Semantic Model: SUPPORTED -> true, SUSPICIOUS -> false, NOT_CHECKABLE -> null.
+- M3 owns the final subjective/human explanation scoring rubric.
+========================================================================

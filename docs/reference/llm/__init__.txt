@@ -1,0 +1,19 @@
+FILE: llm/__init__.py
+PURPOSE: Package initialization and public API export for the LLM pass selector subsystem.
+
+DEPENDENCIES:
+- Internal:
+    - llm/prompt.py (PASS_CATALOGUE, SYSTEM_PROMPT, build_prompt)
+    - llm/validator.py (VALID_PASSES, extract_json_text, parse_and_validate, validate_response, validate_sequence)
+    - llm/logger.py (LLMLogger, log_llm_interaction)
+    - llm/client.py (BASELINE_REASONING, BASELINE_SEQUENCE, LLMClient, get_baseline_fallback, select_passes)
+- External: none
+
+EXPORTS:
+  - PASS_CATALOGUE, SYSTEM_PROMPT, VALID_PASSES, BASELINE_SEQUENCE, BASELINE_REASONING
+  - build_prompt, validate_sequence, validate_response, extract_json_text, parse_and_validate
+  - get_baseline_fallback, LLMLogger, log_llm_interaction, LLMClient, select_passes
+
+STATUS: done — all public interfaces exported and verified.
+
+NOTES: Core M2 subsystem interface.

@@ -16,20 +16,6 @@ DEPENDENCIES:
 - External: qiskit (transitively, via the internal modules above); `json`
   and `pathlib` (stdlib) for saving results
 
-IMPORTANT — cross-branch dependency: `llm/client.py` does not exist yet
-on this branch (m1-quantum-passes) as of this writing; it exists on
-origin/m2-llm (function `select_passes(features, client=None, model=None,
-api_key=None, circuit_id=None, log_path=None, temperature=0.0) ->
-dict{sequence, reasoning, source, ...}`, with internal validation, one
-retry, logging, and baseline fallback already built in). Until M2's work
-merges into this branch, `python main.py` raises
-`ModuleNotFoundError: No module named 'llm.client'` at the top-level
-import. This is expected, not a bug — see docs/architecture.md's Current
-Implementation Status. `analyzer/feature_extractor.py` and
-`llm/validator.py`/`llm/prompt.py` already exist locally and were not
-modified by this pass (per this branch's ownership boundary: passes/,
-optimizer/, main.py's orchestration, tests/, docs/ only).
-
 FUNCTIONS:
   _safe_equivalence(original, optimized) -> bool | None
     - Wraps optimizer.equivalence.check_pipeline_equivalence in a
@@ -76,11 +62,10 @@ FUNCTIONS:
     - Side effects: prints to stdout; optionally writes a JSON file under
       results/
     - Errors: propagates FileNotFoundError from parser.load_qasm if
-      `qasm_path` doesn't exist; propagates ModuleNotFoundError at import
-      time if llm.client isn't present yet (see cross-branch note above);
-      does NOT propagate individual pass failures (optimizer/
-      pass_manager.py handles those) or equivalence-check failures on
-      non-unitary circuits (_safe_equivalence handles those)
+      `qasm_path` doesn't exist; does NOT propagate individual pass
+      failures (optimizer/pass_manager.py handles those) or
+      equivalence-check failures on non-unitary circuits
+      (_safe_equivalence handles those)
 
   main() -> None
     - Reads an optional QASM path from sys.argv[1]; defaults to
@@ -90,24 +75,23 @@ FUNCTIONS:
 
 USED BY: run directly via `python main.py [path/to/circuit.qasm]` (not
 imported elsewhere); run_pipeline() is also callable programmatically
-(e.g. from a future experiments/ harness per docs/roadmap.md Phase 1 M3,
-to loop over multiple circuits without re-invoking the CLI each time).
+(e.g. from an experiments/ harness, to loop over multiple circuits
+without re-invoking the CLI each time).
 
-STATUS: implemented — full pipeline wiring is in place end-to-end for
-the parts owned by this branch (parser -> analyzer -> LLM -> validator ->
-passes -> equivalence -> metrics). Currently blocked only on M2's
-llm/client.py and M3's richer evaluation/metrics.py landing on this
-branch (see cross-branch note above); once those merge, `python main.py`
-should run without any change to this file, since main.py already
-imports the real expected interfaces rather than stubs.
+STATUS: implemented and fully wired end-to-end. All three branches
+(m1-quantum-passes, m2-llm, m3-llm) are merged into main as of this
+writing — llm/client.py (M2), the extended evaluation/metrics.py and
+evaluation/benchmark.py (M3) are all present, so `python main.py` runs
+the complete pipeline: parser -> analyzer -> LLM -> validator -> passes
+-> equivalence -> metrics, with no missing-module errors.
 
-NOTES: This file intentionally imports from evaluation/baseline.py and
-evaluation/metrics.py using their CURRENT interfaces as they exist on
-every branch checked (FIXED_SEQUENCE = ["P1",...,"P6"];
-circuit_metrics(circuit) -> {"gate_count": int, "depth": int}) — these
-are still Phase-1-era stubs project-wide (not yet extended with
-two-qubit/CNOT count or runtime, per docs/roadmap.md Phase 1 M3), so
-main.py's printed/saved metrics are correspondingly minimal until M3
-extends evaluation/metrics.py. Do not add fallback/mock versions of
-llm.client, analyzer.feature_extractor, or evaluation.* here if they
-appear "missing" — that ownership boundary belongs to M2/M3.
+NOTES: After merge, run the full pipeline end-to-end at least once
+(`python main.py`) to confirm the real integration works in practice, not
+just that each branch's own tests passed in isolation — this is
+specifically worth checking for evaluation/explanation_consistency.py
+(M3), which depends on optimizer.pass_manager.PassManager.run_with_states()
+(added on m1-quantum-passes) and had not been tested together with it
+before this merge. Do not add fallback/mock versions of any module here
+if something appears to misbehave post-merge — track down the real
+integration issue instead, since every module's real implementation
+should now be present.

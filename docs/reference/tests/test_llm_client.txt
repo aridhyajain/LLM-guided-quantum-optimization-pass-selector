@@ -1,0 +1,28 @@
+FILE: tests/test_llm_client.py
+PURPOSE: Unit test suite for OpenAI API client, single retry logic, baseline fallback,
+temperature propagation, and error handling (llm/client.py).
+
+WHAT IS TESTED:
+- Valid response on Attempt 1 (accepted without retries).
+- Single retry on malformed JSON or validation failure (succeeds on Attempt 2).
+- Baseline fallback triggered when both attempts fail validation.
+- API exception recovery on retry (Attempt 1 fails network call, Attempt 2 succeeds).
+- Baseline fallback triggered when both attempts encounter persistent API errors.
+- Missing API key triggers graceful deterministic fallback without raising unhandled exceptions.
+- Functional select_passes wrapper with custom mock client.
+- Baseline fallback schema completeness (all 6 passes with non-empty reasoning).
+- LLMClient model and temperature configuration preservation.
+- Temperature propagation end-to-end: verifies custom temperature (e.g. 0.7) reaches chat.completions.create.
+- Temperature default behavior: verifies default temperature 0.0 is used when omitted.
+
+DEPENDENCIES:
+- Internal: llm/client.py (LLMClient, select_passes, get_baseline_fallback, BASELINE_SEQUENCE, DEFAULT_MODEL, DEFAULT_TEMPERATURE)
+- External: unittest, unittest.mock, json, os
+
+EXECUTION:
+- pytest tests/test_llm_client.py -v
+- python -m unittest tests/test_llm_client.py
+
+STATUS: done — all 11 test cases passing offline without network access or live API keys.
+
+NOTES: Includes MockOpenAIClient helper for deterministic mock completions.

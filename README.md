@@ -11,30 +11,39 @@ Built as part of the Compiler Design (BCSE307L/P) course project.
 ## Pipeline
 
 OpenQASM 2.0
-→ Lexer + Parser
-→ Quantum IR
-→ Circuit Analyzer
-→ LLM Pass Selector
-→ Pass Validator
-→ Pass Manager
-→ Optimization Engine
-→ Evaluation
+→ Qiskit-native QASM loading
+→ QuantumCircuit / Quantum IR
+→ Circuit Analyzer (`analyzer/`)
+→ LLM Pass Selector (`llm/`)
+→ Pass Validator (`llm/validator.py`)
+→ Pass Manager (`optimizer/`)
+→ Optimization Engine (`passes/`)
+→ Evaluation (`evaluation/`)
 
 ## Project Structure
 
 - `input/` — OpenQASM circuits and benchmark inputs
-- `lexer/` — lexical analysis
-- `parser/` — OpenQASM parsing
-- `ir/` — quantum intermediate representation
+- `lexer/` — architectural placeholder; no custom hand-written lexer (Qiskit-native parsing used)
+- `parser/` — thin Qiskit-native parsing/loading wrapper or architectural placeholder
+- `ir/` — QuantumCircuit-based intermediate representation
 - `analyzer/` — circuit feature extraction
 - `passes/` — six optimization passes
 - `llm/` — prompt, LLM integration, and output validation
 - `optimizer/` — pass manager and execution
 - `evaluation/` — metrics and baseline comparison
-- `experiments/` — experiment scripts/configuration
-- `results/` — generated experiment results
-- `tests/` — unit/integration tests
+- `experiments/` — experiment scripts and failure analysis
+- `results/` — generated experiment results and Phase 3 handoff artifacts
+- `tests/` — unit and integration test suites
 - `docs/` — project documentation (see `docs/architecture.md` for full design details)
+
+## LLM & Failure Analysis Capabilities (M2 Subsystem)
+
+- **Feature-Aware Prompting**: Injects rich measured circuit metrics (2-qubit count, CNOT count, gate histograms, inverse pairs, rotation chains, parallelism ratio) with strict schema constraints.
+- **Validation & Safe Fallback**: Validates pass selections (`P1`–`P6`), prevents duplicate or unknown passes, and falls back gracefully to a baseline pipeline on persistent failures.
+- **Two-Flow Failure Analysis**:
+  - *Empirical Transcript Analysis*: Categorizes failure modes across logged runs (`results/llm_transcripts.jsonl`), separates transport-level API exceptions from structural response defects, tracks retry recovery and fallback rates, and runs deterministic feature-grounded claim checks.
+  - *Independent Validator Benchmark*: Benchmarks `llm.validator.parse_and_validate` against an independent known-invalid test corpus across all 10 structural defect categories to evaluate real detection capability.
+- *Note*: Semantic claim checks use lightweight deterministic heuristics (checking factual contradictions against measured features). Project-wide formal explanation-consistency scoring remains owned by M3.
 
 ## Planned Passes
 

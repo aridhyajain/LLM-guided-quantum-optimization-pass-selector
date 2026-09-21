@@ -1,0 +1,50 @@
+FILE: experiments/failure_analysis.py
+PURPOSE: Performs Phase 3 LLM failure mode categorization, empirical transcript analysis,
+deterministic feature-grounded reasoning claim checking, and independent validator capability
+benchmarking across all 10 structural failure categories.
+
+DEPENDENCIES:
+- Internal:
+    - llm/validator.py (VALID_PASSES, extract_json_text, parse_and_validate)
+- External: json, logging, os, re, datetime, collections (standard library)
+
+TWO DISTINCT FLOWS:
+1. Flow 1: Empirical Transcript Analysis
+   - Evaluates observed Phase 2 LLM behavior from results/llm_transcripts.jsonl.
+   - Separates API transport failures from structural response failures.
+   - Measures retry recovery rate and fallback rate.
+   - Checks feature-grounded semantic claims (SUPPORTED, SUSPICIOUS, NOT_CHECKABLE).
+2. Flow 2: Independent Validator Capability Experiment (DEFAULT_KNOWN_INVALID_CORPUS)
+   - Benchmarks the actual validator (llm.validator.parse_and_validate) against an independent
+     known-invalid test corpus across all 10 structural defect categories.
+   - Measures validator_catch_rate_known_invalid = caught_cases / known_invalid_cases.
+
+FAILURE TAXONOMY & PRECEDENCE:
+  1. API_EXCEPTION: Raw response is None or API/network transport error reported.
+  2. INVALID_JSON: Response text cannot be parsed as valid JSON.
+  3. INVALID_TOP_LEVEL_STRUCTURE: Parsed JSON is not a top-level dictionary.
+  4. MISSING_REQUIRED_KEYS: Top-level dict is missing 'sequence' or 'reasoning'.
+  5. INVALID_SEQUENCE_TYPE: 'sequence' is not a list of string pass IDs.
+  6. EMPTY_SEQUENCE: 'sequence' list is empty.
+  7. UNKNOWN_PASS_ID: Contains pass IDs outside valid catalogue (P1-P6).
+  8. DUPLICATE_PASS: 'sequence' contains duplicate pass IDs.
+  9. MISSING_REASONING: 'reasoning' dict is missing entries for selected passes.
+  10. EXTRA_REASONING_KEY: 'reasoning' dict has extra keys for unselected passes.
+  11. INVALID_REASONING_VALUE: A reasoning entry is empty or non-string.
+  12. SEMANTICALLY_SUSPICIOUS_REASONING: Structurally valid response whose reasoning
+      contradicts measurable Phase 2 circuit features.
+  13. VALID: Structurally valid output with supported or uncontradicted reasoning.
+
+SEMANTIC 3-STATE MODEL:
+- SUPPORTED     -> claim_supported = true  (assertion matched measured feature > 0)
+- SUSPICIOUS    -> claim_supported = false (assertion contradicted by measured feature == 0)
+- NOT_CHECKABLE -> claim_supported = null  (negated claim, vague quantity, or general text)
+
+REQUEST IDENTIFICATION:
+- Groups attempts by explicit request_id (if present) or normalized circuit_id.
+
+OUTPUTS:
+- Machine-readable results: results/phase3_m2_failure_analysis.json (unignored for M3 handoff)
+- Human-readable report: results/phase3_m2_failure_analysis.txt
+
+STATUS: done — Phase 3 failure analysis and independent validator benchmark implemented and frozen.

@@ -1,0 +1,51 @@
+FILE: llm/logger.py
+PURPOSE: Structured interaction logger that captures every LLM query prompt,
+raw model response, parsed output, validation status, retry attempts, and fallback
+events to an append-only JSON Lines transcript file for Phase 3 explanation scoring.
+
+DEPENDENCIES:
+- Internal: none
+- External: json, logging, os, datetime (standard library)
+
+CONSTANTS:
+  DEFAULT_LOG_PATH: str
+    - "results/llm_transcripts.jsonl"
+
+CLASSES:
+  LLMLogger(log_path="results/llm_transcripts.jsonl")
+    - Manages structured logging of LLM requests and responses.
+    - Methods:
+        - log(model, prompt, raw_response, parsed_output, validation_status,
+              attempt=1, retry_used=False, fallback_used=False, error_message=None,
+              circuit_id=None, metadata=None) -> bool:
+            Appends a complete interaction record to the log file.
+            Returns True if successful, False if write failed (fail-safe).
+
+FUNCTIONS:
+  log_llm_interaction(...) -> bool
+    - Convenience functional wrapper to log an LLM interaction.
+
+LOG SCHEMA:
+  - timestamp: ISO-8601 UTC timestamp string
+  - model: string model identifier
+  - circuit_id: string or null
+  - attempt: int (1 for initial, 2 for retry)
+  - retry_used: bool
+  - fallback_used: bool
+  - validation_status: "valid" | "invalid" | "fallback"
+  - error_message: string or null
+  - prompt: string
+  - raw_response: string or null
+  - parsed_output: dict or null
+
+ERROR HANDLING:
+- Non-fatal logging: Any filesystem or serialization errors are caught and logged as
+  warnings. Logging failures will never abort or crash the optimization pipeline.
+- Secret safety: API keys, authentication tokens, and sensitive headers are strictly excluded.
+
+USED BY:
+- llm/client.py (select_passes)
+- evaluation / experiments (for Phase 3 explanation scoring)
+
+STATUS: done — append-only JSONL logging implemented with attempt tracking, retry metadata,
+and fail-safe error isolation.

@@ -1,0 +1,13 @@
+FILE: tests/__init__.py
+PURPOSE: Package initialization for test suite discovery.
+
+DEPENDENCIES:
+- Internal: none
+- External: none
+
+EXPORTS:
+  - Empty package initializer for unittest and pytest test discovery.
+
+STATUS: done
+
+NOTES: Enables standard module discovery across all test files.

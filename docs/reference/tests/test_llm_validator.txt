@@ -1,0 +1,31 @@
+FILE: tests/test_llm_validator.py
+PURPOSE: Unit test suite for defensive JSON parsing and schema validation (llm/validator.py).
+
+WHAT IS TESTED:
+- Valid pass sequence and matching reasoning dictionary acceptance.
+- Rejection of unknown/invalid pass IDs (e.g., P99).
+- Rejection of empty sequences (sequence must be non-empty).
+- Rejection of missing reasoning keys (every pass in sequence must have reasoning).
+- Rejection of wrong sequence types (non-list, int, dict, string).
+- Rejection of non-string reasoning values (int, None, bool).
+- Rejection of extra reasoning keys (set(reasoning.keys()) == set(sequence)).
+- Rejection of empty/whitespace-only reasoning strings.
+- Rejection of duplicate pass IDs in sequence (e.g. ['P1', 'P1']).
+- Rejection of malformed JSON strings without unhandled exceptions.
+- Rejection of empty top-level dictionary `{}`.
+- Rejection of non-dict top-level outputs (str, list, int, None).
+- Markdown code block extraction (cleanly strips ```json ... ``` wrappers).
+- Sequence elements string type validation.
+- VALID_PASSES set consistency with PASS_CATALOGUE keys.
+
+DEPENDENCIES:
+- Internal: llm/validator.py (VALID_PASSES, extract_json_text, parse_and_validate, validate_response, validate_sequence)
+- External: unittest
+
+EXECUTION:
+- pytest tests/test_llm_validator.py -v
+- python -m unittest tests/test_llm_validator.py
+
+STATUS: done — all 15 test cases passing.
+
+NOTES: Critical defense boundary preventing invalid LLM outputs from reaching the optimizer.

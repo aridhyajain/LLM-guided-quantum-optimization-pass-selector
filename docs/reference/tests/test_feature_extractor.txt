@@ -1,0 +1,25 @@
+FILE: tests/test_feature_extractor.py
+PURPOSE: Unit test suite for circuit feature extraction (analyzer/feature_extractor.py).
+
+WHAT IS TESTED:
+- Empty circuit: verifies safe zero counts, 0.0 parallelism ratio, and 0 same-pair block length.
+- Two-qubit and CNOT counts: verifies distinct counting of CX vs CZ vs 1-qubit gates.
+- Adjacent inverse pair count: verifies wire-level detection of adjacent self-inverses (H-H, X-X, CX-CX).
+- Parameterized rotation inverse pairs: verifies detection of cancelling RZ(θ)/RZ(-θ) pairs.
+- Consecutive rotation count: verifies wire-level tracking of adjacent rotation runs (RX, RY, RZ).
+- Parallelism ratio calculation: verifies gate_count / circuit_depth calculation.
+- Same-qubit-pair block length (Cases 1-6): verifies contiguous block length calculation for long runs, interruptions by 3rd qubits, single-qubit only circuits, multiple pairs, isolated 2Q gates, and barrier directives.
+- Feature dictionary keys: verifies preservation of all 10 standard feature keys.
+- JSON serializability: verifies that all returned metrics serialize cleanly without Qiskit/numpy types.
+
+DEPENDENCIES:
+- Internal: analyzer/feature_extractor.py (extract_features)
+- External: qiskit (QuantumCircuit), unittest, json, math
+
+EXECUTION:
+- pytest tests/test_feature_extractor.py -v
+- python -m unittest tests/test_feature_extractor.py
+
+STATUS: done — all 14 test cases passing.
+
+NOTES: Verifies all circuit feature metrics across typical and edge-case circuits.

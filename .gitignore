@@ -8,6 +8,8 @@ __pycache__/
 .ipynb_checkpoints/
 results/*.csv
 results/*.json
+!results/phase3_m2_failure_analysis.json
+results/*.jsonl
 results/*.png
 .DS_Store
 Thumbs.db

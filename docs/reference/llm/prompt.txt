@@ -1,37 +1,41 @@
 FILE: llm/prompt.py
-PURPOSE: Builds the prompt string sent to the LLM, describing circuit
-features and the available pass catalogue, and instructing it to return
-a structured pass sequence with reasoning.
+PURPOSE: Builds the feature-aware prompt string sent to the LLM, describing measured
+circuit features, compiler evidence mappings, and the available pass catalogue, and
+instructing it to return a structured pass sequence with reasoning.
 
 DEPENDENCIES:
 - Internal: expects a `features` dict shaped like the output of
   analyzer/feature_extractor.py's extract_features()
-- External: none (pure string formatting, no API call happens here)
+- External: json (standard library)
 
 CONSTANTS:
   PASS_CATALOGUE: dict[str, str]
     - Maps pass ID (e.g. "P1") to human-readable pass name
       (e.g. "Redundant Gate Removal"). Six entries, P1-P6.
+  SYSTEM_PROMPT: str
+    - System message guiding the LLM to behave as a pass-ordering planner.
 
 FUNCTIONS:
-  build_prompt(features) -> str
-    - Formats a prompt instructing the LLM to select/order passes.
-    - Input: `features` — dict from extract_features() (or matching shape)
-    - Output: a single formatted prompt string
+  build_prompt(features: dict) -> str
+    - Formats a comprehensive prompt instructing the LLM to select/order passes.
+    - Explains the compiler evidence provided by measured features:
+        - two_qubit_gate_count / cnot_count (entanglement density)
+        - gate_type_histogram (gate variety)
+        - adjacent_inverse_pair_count (evidence for P2 Inverse Cancellation)
+        - consecutive_rotation_count (evidence for P3 Rotation Merging)
+        - parallelism_ratio (general average operations per depth layer / layer density; not direct P5 evidence)
+        - max_same_qubit_pair_block_length (direct structural evidence for P5 Depth Reduction block consolidation and re-synthesis)
+    - Input: `features` — arbitrary dict from extract_features()
+    - Output: a single formatted prompt string containing measured features, evidence
+      guidelines, pass catalogue, task instructions, JSON schema contract, and constraint rules
     - Side effects: none — does NOT call any LLM API, just builds text
-    - Errors: none currently (no input validation)
+    - Errors: none
 
-USED BY: intended to be called before the (not-yet-implemented) LLM API
-call in llm/ — likely a new llm/client.py per docs/roadmap.md Phase 1 (M2)
+USED BY: llm/client.py (select_passes)
 
-STATUS: partial — prompt text exists and is reasonable, but:
-  1. No actual API call exists anywhere yet (this only builds the string)
-  2. The prompt doesn't yet enforce the exact JSON output contract
-     defined in docs/architecture.md ("LLM Interface" section) — needs
-     explicit instruction to return JSON matching:
-     {"sequence": [...], "reasoning": {...}}
+STATUS: done — prompt text incorporates rich feature definitions and compiler
+evidence guidelines, enforces strict JSON schema contract matching {"sequence": [...], "reasoning": {...}},
+and includes explicit guardrails against hallucinating unmeasured circuit facts.
 
 NOTES: Per architecture.md, the LLM must NEVER be asked to modify the
-circuit directly — only select/order/explain. This file currently
-respects that ("Do not modify or rewrite the circuit directly" is
-already in the prompt text) — preserve this constraint in any edits.
+circuit directly — only select/order/explain.

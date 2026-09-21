@@ -101,7 +101,9 @@ def run_pipeline(qasm_path: Path, save: bool = True) -> dict:
     print("Comparison against fixed baseline:")
     print(f"  original            : {original_metrics}")
     print(f"  LLM sequence        : {llm_metrics}  (equivalent={llm_equivalent})")
-    print(f"  fixed baseline      : {baseline_metrics}  (equivalent={baseline_equivalent})")
+    print(
+        f"  fixed baseline      : {baseline_metrics}  (equivalent={baseline_equivalent})"
+    )
 
     result = {
         "circuit_id": circuit_id,
