@@ -149,6 +149,18 @@ Metrics (`evaluation/metrics.py` and `evaluation/benchmark.py`):
   that the explanation mentions the right concept AND that the relevant
   metric (gate/CNOT count) actually decreased for that specific pass, not
   just the circuit overall. See `docs/reference/evaluation/explanation_consistency.txt`.
+  `main.py` only scores this for genuine LLM output: on a
+  `baseline_fallback` run (LLM call failed, or its sequence failed
+  validation) the LLM arm is recorded as unscored (`score: None`, with a
+  `reason`) rather than graded against text it didn't produce. The fixed
+  baseline arm is still scored the same way, using `llm/client.py`'s
+  `BASELINE_REASONING` — but that text names each pass directly (e.g.
+  "Baseline fallback: Inverse Gate Cancellation"), so the keyword-match
+  half of `verify_explanations()` passes almost automatically for it.
+  `main.py` labels this a **canned-reasoning control**, not a fair
+  comparison to the LLM arm's free-text reasoning, both in its printed
+  summary and via a `note` field on the saved
+  `baseline_explanation_consistency` JSON.
 
 ---
 
@@ -204,8 +216,23 @@ Metrics (`evaluation/metrics.py` and `evaluation/benchmark.py`):
 - [x] Lexer/parser decision — confirmed with team NOT to hand-roll; use
       Qiskit's native QASM loader (`lark` removed from `requirements.txt`)
 - [x] `main.py` wired end-to-end — parse -> extract features -> call LLM
-      -> validate -> run passes -> equivalence check -> metrics -> print/
-      save comparison against the fixed baseline
+      -> validate -> run passes (via `PassManager.run_with_states()`,
+      capturing per-pass before/after states) -> equivalence check ->
+      metrics -> explanation-consistency scoring
+      (`evaluation.explanation_consistency.verify_explanations()`) ->
+      print/save comparison against the fixed baseline, now including
+      per-pass consistency + score for both arms. (Previously `main.py`
+      called the plain `run()` method, so `verify_explanations()` was
+      implemented and tested but never actually invoked by the pipeline;
+      this is now fixed.) The LLM arm is only scored on genuine LLM
+      output — a `baseline_fallback` run (failed LLM call, or a sequence
+      that failed `validate_sequence`) leaves it unscored
+      (`score: None` + a `reason`) instead of grading canned text. The
+      fixed-baseline arm is scored too, using `llm.client
+      .BASELINE_REASONING`, but flagged (in the printed summary and via a
+      `note` field in the saved JSON) as a canned-reasoning control, not a
+      fair comparison to the LLM arm's free-text reasoning — see
+      "Evaluation" above.
 - [x] Test suite, M1 scope (Phase 3) — `tests/test_passes.py` now covers a
       "does something" AND a "does nothing" case for every one of P1-P6;
       `tests/test_equivalence.py` adds a deliberately-broken-pass test

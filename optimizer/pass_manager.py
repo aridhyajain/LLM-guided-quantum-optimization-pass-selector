@@ -48,6 +48,12 @@ class PassManager:
         or unknown ones), each shaped like:
             {"pass_id": str, "before": QuantumCircuit, "after": QuantumCircuit,
              "succeeded": bool}
+
+        A failing pass_fn may still mutate the caller's `circuit` object in
+        place before raising, even though the recorded "before"/"after"
+        snapshots for that step stay correct (each "before" is copied prior
+        to calling pass_fn). Callers who need their original circuit object
+        preserved across this call should pass in a copy.
         """
         self.executed = []
         self.failed = []

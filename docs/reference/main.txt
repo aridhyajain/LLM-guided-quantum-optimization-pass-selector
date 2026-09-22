@@ -1,22 +1,46 @@
 FILE: main.py
 PURPOSE: Entry point for the pipeline. Orchestrates: parse circuit ->
-extract features -> get LLM sequence -> validate -> execute passes ->
-equivalence check -> collect metrics -> compare against fixed baseline.
+extract features -> get LLM sequence -> validate -> execute passes with
+per-pass state capture -> equivalence check -> collect metrics -> compare
+against fixed baseline -> score explanation consistency for both arms.
 Contains no pass, prompt, feature, or metric logic of its own — every
 step delegates to the module that owns it (per docs/architecture.md's
 pipeline diagram).
 
 DEPENDENCIES:
 - Internal: parser (load_qasm), analyzer.feature_extractor
-  (extract_features), llm.client (select_passes), llm.validator
-  (validate_sequence), passes (pass_registry), optimizer.pass_manager
-  (PassManager), optimizer.equivalence (check_pipeline_equivalence,
-  EquivalenceCheckError), evaluation.baseline (FIXED_SEQUENCE),
-  evaluation.metrics (circuit_metrics)
+  (extract_features), llm.client (select_passes, BASELINE_REASONING),
+  llm.validator (validate_sequence), passes (pass_registry),
+  optimizer.pass_manager (PassManager), optimizer.equivalence
+  (check_pipeline_equivalence, EquivalenceCheckError),
+  evaluation.baseline (FIXED_SEQUENCE), evaluation.metrics
+  (circuit_metrics), evaluation.explanation_consistency
+  (verify_explanations)
 - External: qiskit (transitively, via the internal modules above); `json`
   and `pathlib` (stdlib) for saving results
 
+MODULE CONSTANTS:
+  LLM_NOT_SCORED_REASON (str) — the `reason` text recorded when the LLM
+    arm's explanation consistency is left unscored on a baseline_fallback
+    run (no genuine LLM reasoning to check).
+  BASELINE_EXPLANATION_NOTE (str) — the `note` text attached to the
+    fixed-baseline arm's explanation-consistency result, flagging it as a
+    canned-reasoning control (BASELINE_REASONING names each pass directly,
+    so its keyword-match check is close to automatic), not a fair
+    comparison to the LLM arm's free-text reasoning.
+
 FUNCTIONS:
+  _final_circuit(input_circuit, states) -> QuantumCircuit
+    - Derives the final optimized circuit from
+      PassManager.run_with_states()'s list of per-pass state dicts, since
+      run_with_states() (unlike run()) does not return the final circuit
+      directly. Returns the last step's "after" circuit, or `input_circuit`
+      unchanged if `states` is empty (e.g. an empty sequence).
+    - Input: `input_circuit` — the QuantumCircuit passed into
+      run_with_states(); `states` — the list it returned
+    - Output: QuantumCircuit
+    - Errors: none
+
   _safe_equivalence(original, optimized) -> bool | None
     - Wraps optimizer.equivalence.check_pipeline_equivalence in a
       try/except for EquivalenceCheckError, so a circuit outside this
@@ -36,29 +60,63 @@ FUNCTIONS:
       back to evaluation.baseline.FIXED_SEQUENCE (source becomes
       "baseline_fallback").
     - Runs the validated sequence through a fresh
-      optimizer.pass_manager.PassManager(passes.pass_registry) against a
-      freshly reloaded copy of the circuit (never the same in-memory
-      circuit reused across runs, matching tests/test_passes.py's
-      convention), then separately runs FIXED_SEQUENCE the same way for
-      the baseline comparison arm. Captures `manager.executed`/
-      `manager.failed` after each run so skipped/failed passes can be
-      reported.
+      optimizer.pass_manager.PassManager(passes.pass_registry)'s
+      run_with_states() against a freshly reloaded copy of the circuit
+      (never the same in-memory circuit reused across runs, matching
+      tests/test_passes.py's convention), then separately runs
+      FIXED_SEQUENCE the same way for the baseline comparison arm. Each
+      call returns per-pass before/after state dicts; _final_circuit()
+      derives the final circuit from the last one for metrics/equivalence
+      (identical result to the old manager.run() return value). Captures
+      `manager.executed`/`manager.failed` after each run so skipped/failed
+      passes can be reported.
     - Calls _safe_equivalence() for both the LLM-sequence result and the
       baseline result, each compared against the untouched original.
     - Computes evaluation.metrics.circuit_metrics() for original, LLM
       result, and baseline result.
+    - Explanation-consistency scoring is gated on `source` (the *final*
+      value, after the validate_sequence override above — not the LLM's
+      self-reported source):
+        - If `source == "baseline_fallback"` (LLM call failed, OR its
+          sequence failed validate_sequence), the LLM arm is NOT passed
+          through verify_explanations() — its reasoning is canned
+          BASELINE_REASONING text, not real LLM output, so scoring it
+          would be meaningless. Instead `llm_explanation_consistency` is
+          built directly as `{"score": None, "reason":
+          LLM_NOT_SCORED_REASON, "results": {}}`.
+        - Otherwise, calls
+          evaluation.explanation_consistency.verify_explanations(sequence,
+          reasoning, llm_states) for the LLM arm as normal.
+        - The fixed-baseline arm is always scored via
+          verify_explanations(FIXED_SEQUENCE, llm.client.BASELINE_REASONING,
+          baseline_states) — safe because BASELINE_REASONING's keys match
+          FIXED_SEQUENCE exactly — but main.py then adds a `"note":
+          BASELINE_EXPLANATION_NOTE` key to the returned dict, since
+          BASELINE_REASONING names each pass directly in its text, making
+          the keyword-match half of verify_explanations() pass almost for
+          free; this is a canned-reasoning control, not a fair comparison
+          to the LLM arm.
     - Prints a human-readable summary (features, chosen sequence +
-      per-pass reasoning, any skipped passes, and the three-way metrics
-      comparison).
+      per-pass reasoning, any skipped passes, the three-way metrics
+      comparison, and explanation-consistency: per-pass verdicts + score
+      for the LLM arm (or the not-scored reason, on baseline_fallback),
+      and per-pass verdicts + score + the canned-reasoning-control caveat
+      for the fixed-baseline arm).
     - If `save` is True (default), writes the full result dict as JSON to
       results/<circuit_id>_comparison.json (creating results/ if needed).
     - Input: `qasm_path` — str or Path to an OpenQASM 2.0 file;
       `save` — bool, whether to write the JSON summary to disk
     - Output: dict with keys circuit_id, circuit_path, features,
-      llm_sequence, llm_reasoning, llm_source, llm_skipped_passes,
-      baseline_sequence, baseline_skipped_passes, original_metrics,
-      llm_metrics, baseline_metrics, llm_equivalent_to_original,
-      baseline_equivalent_to_original
+      llm_sequence, llm_reasoning, llm_source (top-level source field —
+      "llm" or "baseline_fallback" — for aggregation scripts to filter
+      on), llm_skipped_passes, baseline_sequence, baseline_skipped_passes,
+      original_metrics, llm_metrics, baseline_metrics,
+      llm_equivalent_to_original, baseline_equivalent_to_original,
+      llm_explanation_consistency (verify_explanations()'s dict when
+      `llm_source == "llm"`; otherwise `{"score": None, "reason": ...,
+      "results": {}}`), baseline_explanation_consistency
+      (verify_explanations()'s dict plus a `"note"` key — always scored,
+      always labeled as a canned-reasoning control)
     - Side effects: prints to stdout; optionally writes a JSON file under
       results/
     - Errors: propagates FileNotFoundError from parser.load_qasm if
@@ -78,20 +136,38 @@ imported elsewhere); run_pipeline() is also callable programmatically
 (e.g. from an experiments/ harness, to loop over multiple circuits
 without re-invoking the CLI each time).
 
-STATUS: implemented and fully wired end-to-end. All three branches
-(m1-quantum-passes, m2-llm, m3-llm) are merged into main as of this
-writing — llm/client.py (M2), the extended evaluation/metrics.py and
-evaluation/benchmark.py (M3) are all present, so `python main.py` runs
-the complete pipeline: parser -> analyzer -> LLM -> validator -> passes
--> equivalence -> metrics, with no missing-module errors.
+STATUS: implemented and fully wired end-to-end, including explanation-
+consistency scoring. All three branches (m1-quantum-passes, m2-llm,
+m3-llm) are merged into main — llm/client.py (M2), the extended
+evaluation/metrics.py and evaluation/benchmark.py (M3), and
+optimizer.pass_manager.run_with_states() (M1) are all present and now
+actually wired together: run_pipeline() calls run_with_states() instead
+of run(), and evaluation.explanation_consistency.verify_explanations() is
+called on the resulting states for both the LLM and fixed-baseline arms.
+Previously this file called manager.run() (final circuit only), so
+verify_explanations() was never invoked anywhere in the pipeline despite
+being fully implemented and tested in isolation — that gap is now closed.
 
-NOTES: After merge, run the full pipeline end-to-end at least once
-(`python main.py`) to confirm the real integration works in practice, not
-just that each branch's own tests passed in isolation — this is
-specifically worth checking for evaluation/explanation_consistency.py
-(M3), which depends on optimizer.pass_manager.PassManager.run_with_states()
-(added on m1-quantum-passes) and had not been tested together with it
-before this merge. Do not add fallback/mock versions of any module here
-if something appears to misbehave post-merge — track down the real
-integration issue instead, since every module's real implementation
-should now be present.
+NOTES: Verified end-to-end via `python main.py input/example.qasm` on the
+baseline_fallback path (no OpenAI credits available in this environment)
+and via the full pytest suite (all passing) — confirms the new
+run_with_states()/verify_explanations() wiring doesn't break existing
+metrics/equivalence behavior even when the LLM call itself fails.
+
+tests/test_main_pipeline.py covers this file directly:
+- _final_circuit()'s derivation from run_with_states() output, including
+  the case a hand-rolled PassManager test suite doesn't: the LAST pass in
+  a sequence failing AFTER partially mutating its input circuit in place
+  (before raising) — confirms the final circuit is still the true last
+  *successful* circuit, not whatever half-mutated state the failing pass
+  left behind (run_with_states() protects against this because "before"
+  is copied prior to calling the pass function, not derived from it
+  afterward).
+- run_pipeline() integration tests with llm.client.select_passes
+  monkeypatched via `unittest.mock.patch("main.select_passes", ...)` (no
+  network calls): a genuine non-fallback LLM response scores the LLM arm
+  with a numeric score and both arms present/JSON-serializable in the
+  returned result; a baseline_fallback response (both the
+  self-reported-by-select_passes case and the
+  validate_sequence-forces-it case) leaves the LLM arm unscored
+  (`score: None`) while the baseline arm is still scored and labeled.
