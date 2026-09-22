@@ -148,18 +148,31 @@ Metrics (`evaluation/metrics.py` and `evaluation/benchmark.py`):
   if the LLM says "P2 chosen because of inverse pairs," this checks both
   that the explanation mentions the right concept AND that the relevant
   metric (gate/CNOT count) actually decreased for that specific pass, not
-  just the circuit overall. See `docs/reference/evaluation/explanation_consistency.txt`.
+  just the circuit overall. A keyword match only counts if it's *specific*:
+  reasoning that's nothing but the pass's own canonical name (e.g.
+  "Redundant Gate Removal" for P1, from the `PASS_NAMES` dict) doesn't earn
+  credit, since several of `PASS_RULES`'s keywords are literally words from
+  the pass's own name (`keyword_match_specific` vs. the raw
+  `keyword_match_generic_or_specific`, kept for transparency). Each pass's
+  result also reports a four-value `state` (`CONSISTENT`, `NO_OP` —
+  specific match but no measurable effect, `UNEXPLAINED_EFFECT` — measurable
+  effect but no specific match, `CONTRADICTED` — neither) instead of
+  collapsing "pass had nothing to do" and "explanation was wrong" into the
+  same `consistent=False`; `consistent` stays a bool, exactly
+  `state == "CONSISTENT"`. See
+  `docs/reference/evaluation/explanation_consistency.txt`.
   `main.py` only scores this for genuine LLM output: on a
   `baseline_fallback` run (LLM call failed, or its sequence failed
   validation) the LLM arm is recorded as unscored (`score: None`, with a
   `reason`) rather than graded against text it didn't produce. The fixed
   baseline arm is still scored the same way, using `llm/client.py`'s
-  `BASELINE_REASONING` — but that text names each pass directly (e.g.
-  "Baseline fallback: Inverse Gate Cancellation"), so the keyword-match
-  half of `verify_explanations()` passes almost automatically for it.
-  `main.py` labels this a **canned-reasoning control**, not a fair
-  comparison to the LLM arm's free-text reasoning, both in its printed
-  summary and via a `note` field on the saved
+  `BASELINE_REASONING` — that text names each pass directly (e.g.
+  "Baseline fallback: Inverse Gate Cancellation"), but since name-echoes no
+  longer earn specific keyword credit, it now scores mostly
+  `UNEXPLAINED_EFFECT`/`CONTRADICTED` rather than passing almost
+  automatically. `main.py` still labels this a **canned-reasoning control**,
+  not a fair comparison to the LLM arm's free-text reasoning, both in its
+  printed summary and via a `note` field on the saved
   `baseline_explanation_consistency` JSON.
 
 ---

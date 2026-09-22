@@ -7,16 +7,31 @@ that's actually backed by what happened to the circuit.
 
 DEPENDENCIES:
 - Internal: evaluation/metrics.py (circuit_metrics)
-- External: none directly, but depends at integration time on
-  optimizer/pass_manager.py's PassManager.run_with_states() to supply
-  the per-pass before/after circuit states this module verifies against
+- External: `re` (stdlib, word tokenization only); depends at integration
+  time on optimizer/pass_manager.py's PassManager.run_with_states() to
+  supply the per-pass before/after circuit states this module verifies
+  against
 
 CONSTANTS:
+  PASS_NAMES: dict[str, str]
+    - Maps each pass ID (P1-P6) to its canonical display name, per
+      docs/architecture.md's "The Six Passes" table (e.g. P1 ->
+      "Redundant Gate Removal"). Used to detect when a keyword match is
+      really just an echo of the pass's own name rather than a claim
+      about mechanism.
+
+  PASS_NAME_TOKENS: dict[str, list[str]]
+    - PASS_NAMES, each name lowercased and split into words via
+      `_tokenize_words`. Built once at import time.
+
   PASS_RULES: dict[str, dict]
     - Maps each pass ID (P1-P6) to:
         "keywords": list[str] — words/phrases in the LLM's explanation
           that signal it's making a claim relevant to that pass (e.g.
-          P2's keywords include "inverse", "cancel", "cancellation")
+          P2's keywords include "inverse", "cancel", "cancellation").
+          Note several of these keywords literally are words from the
+          pass's own PASS_NAMES entry — see the specific/generic
+          distinction below.
         "metrics": list[str] — which circuit_metrics() key(s) should
           show improvement if the pass's claimed effect is real (e.g.
           P5 checks "depth")
@@ -27,7 +42,45 @@ FUNCTIONS:
 
   _has_relevant_keyword(explanation, keywords) -> bool
     - True if any keyword appears as a substring of the normalised
-      explanation text.
+      explanation text. This is the raw, generic-or-specific match —
+      it does NOT distinguish a name-echo from a genuine mechanism
+      claim. Kept only for the transparency field described below;
+      no longer drives "consistent".
+
+  _matched_keywords(explanation, keywords) -> list[str]
+    - Every rule keyword that appears (substring match) in the
+      normalised explanation text.
+
+  _tokenize_words(text) -> list[str]
+    - Lowercases `text` and splits it into alphanumeric words
+      (`re.findall(r"[a-z0-9]+", ...)`).
+
+  _stem_word(word) -> str
+    - Strips one trailing suffix from `word`, longest-first, from
+      `_STEM_SUFFIXES = ("ation", "ing", "ed", "al", "s")`; returns the
+      word unchanged if none match. Needed because plain substring
+      containment misses variants where the root diverges right at the
+      suffix boundary — "remove" vs "Removal" (remov-e/remov-al) and
+      "merge" vs "Merging" (merg-e/merg-ing) are not substrings of each
+      other even though they're the same underlying word.
+
+  _is_pass_name_echo(keyword, pass_id) -> bool
+    - True if every (stemmed) word in `keyword` is a stem/superstring
+      match (or exact match) of some (stemmed) word in
+      PASS_NAME_TOKENS[pass_id]. Stemmed, word-level comparison — not
+      exact-string — so that e.g. "cancel" is recognised as an echo of
+      P2's "Cancellation", "remove"/"merge" are recognised as echoes of
+      P1's "Removal"/P3's "Merging" respectively, and multi-word
+      keywords like "depth reduction" are recognised as an echo of P5's
+      "Circuit Depth Reduction" as long as every one of their words
+      traces back to the pass's own name. A keyword with at least one
+      word unrelated to the pass's name (e.g. "identity", "pair",
+      "layer") is not an echo.
+
+  _has_specific_keyword(explanation, keywords, pass_id) -> bool
+    - True if at least one keyword matched by `_matched_keywords` is NOT
+      a pass-name echo per `_is_pass_name_echo`. This is what actually
+      drives "consistent" — see FIX 1 below.
 
   _metric_decreased(before, after, metric) -> bool
     - True if after[metric] < before[metric] (simple decrease check).
@@ -39,12 +92,35 @@ FUNCTIONS:
       reasoning for choosing this pass); before, after (QuantumCircuit —
       circuit state immediately before/after this specific pass ran,
       as produced by PassManager.run_with_states())
-    - Output: dict with keys: pass_id, consistent (bool — True only if
-      BOTH a relevant keyword was mentioned AND the expected metric(s)
-      improved), keyword_match (bool), measurable_effect (bool),
-      metric_results (dict per metric), before_metrics, after_metrics
-      (full circuit_metrics() dicts). If pass_id is unknown, returns
-      {"pass_id", "consistent": False, "reason": "Unknown pass ID."}
+    - Output: dict with keys:
+        pass_id
+        consistent (bool) — exactly `state == "CONSISTENT"`; kept for
+          main.py's existing usage
+        state (str) — always present, one of five values (see FIX 2
+          below):
+            "CONSISTENT" — specific keyword match AND measurable effect
+            "NO_OP" — specific keyword match, but no measurable effect
+            "UNEXPLAINED_EFFECT" — no specific keyword match, but there
+              WAS a measurable effect
+            "CONTRADICTED" — no specific keyword match and no
+              measurable effect
+            "UNKNOWN_PASS" — pass_id isn't in PASS_RULES; no metrics
+              are computed in this case
+        keyword_match_specific (bool) — a relevant keyword was matched
+          AND it wasn't just an echo of the pass's own canonical name
+          (see FIX 1 below); this is what "consistent"/"state" is based
+          on, not the raw match
+        keyword_match_generic_or_specific (bool) — the old raw
+          substring match (any relevant keyword present at all,
+          including pure name-echoes), kept for transparency/debugging
+          so both the raw and the name-echo-filtered result are visible
+        measurable_effect (bool)
+        metric_results (dict per metric)
+        before_metrics, after_metrics (full circuit_metrics() dicts)
+      If pass_id is unknown, returns
+      {"pass_id", "consistent": False, "state": "UNKNOWN_PASS",
+      "reason": "Unknown pass ID."} — no keyword/metric keys in this
+      branch, but "state" is always present regardless.
     - Side effects: none
     - Errors: none raised directly; propagates errors from circuit_metrics()
 
@@ -81,19 +157,68 @@ keyword-scan-on-raw-final-circuit approach it replaced. Requires
 PassManager.run_with_states() (added on m1-quantum-passes) to supply
 per-pass before/after states; confirm this integration actually works
 end-to-end after all branches are merged, since it has only been tested
-in isolation on each branch separately so far.
+in isolation on each branch separately so far. Two scoring fixes applied
+since the initial implementation (tests: tests/test_explanation_consistency.py):
+  FIX 1 (pass-name echo no longer earns keyword credit): previously,
+    `_has_relevant_keyword` gave keyword credit to any substring match,
+    including reasoning that was nothing but the pass's own canonical
+    name (e.g. "Redundant Gate Removal" for P1, or
+    `llm.client.BASELINE_REASONING`'s "Baseline fallback: <pass name>"
+    text) — since several PASS_RULES keywords are literally words from
+    PASS_NAMES, this passed almost automatically. `_has_specific_keyword`
+    (backed by the new PASS_NAMES/PASS_NAME_TOKENS + `_is_pass_name_echo`)
+    now filters those out; "consistent"/"state" are based on
+    `keyword_match_specific`, not the raw match. The raw match is kept
+    as `keyword_match_generic_or_specific` for transparency.
+  FIX 2 (NO_OP vs CONTRADICTED): previously `consistent = keyword_match
+    and measurable_effect` collapsed "pass had nothing to do" (no
+    measurable effect, but the LLM never claimed one either) and
+    "explanation was wrong" (a claim not backed by the metrics) into the
+    same `consistent=False`. The new "state" field (CONSISTENT / NO_OP /
+    UNEXPLAINED_EFFECT / CONTRADICTED / UNKNOWN_PASS) distinguishes them;
+    "consistent" is kept as a bool, exactly `state == "CONSISTENT"`, so
+    main.py's existing print loop and the JSON contract (`result["score"]`,
+    `result["results"][pass_id]["consistent"]`) need no changes. "state"
+    is always present, including on the unknown-pass-ID branch
+    ("UNKNOWN_PASS"), so callers can rely on it without a KeyError.
+  FIX 1a (word-form stemming): `_is_pass_name_echo`'s original substring-
+    containment check missed word-form variants where the root diverges
+    right at the suffix boundary — "remove" vs P1's "Removal"
+    (remov-e/remov-al) and "merge" vs P3's "Merging" (merg-e/merg-ing)
+    are NOT substrings of each other, so those kept scoring as specific
+    even though they're just the verb form of the pass's own name. Both
+    the keyword and the name word are now run through `_stem_word`
+    before the containment/equality check, closing this gap.
 
 NOTES: Known limitation — keyword matching is substring-based and has no
 concept of negation. An explanation like "this pass does NOT reduce
 depth" (a legitimate, correct claim that a pass had no relevant effect)
 would still register a "depth" keyword match, potentially producing a
-misleading keyword_match=True even though the LLM's actual claim was
-negative. This is a deliberate scope simplification (proper claim/negation
-parsing is out of scope for this project) rather than a bug — worth
-stating plainly if asked about it, rather than treating it as something
-to silently fix. "consistent" requires BOTH keyword_match AND
-measurable_effect to be True; a pass can fail this check either by
-giving reasoning irrelevant to what it actually did, or by giving
-relevant reasoning that isn't backed by a measurable improvement — both
-are meaningful, distinct failure modes worth reporting separately, not
-just as a single pass/fail number.
+misleading keyword_match_specific=True even though the LLM's actual claim
+was negative. This is a deliberate scope simplification (proper
+claim/negation parsing is out of scope for this project) rather than a
+bug — worth stating plainly if asked about it, rather than treating it
+as something to silently fix. "consistent" requires BOTH
+keyword_match_specific AND measurable_effect to be True; a pass can fail
+this check either by giving reasoning irrelevant to what it actually did
+(or reasoning that's just the pass's own name), or by giving relevant
+reasoning that isn't backed by a measurable improvement — the "state"
+field now reports these (plus the "nothing claimed, nothing happened"
+case) as distinct, meaningful outcomes rather than a single pass/fail
+number.
+
+`_is_pass_name_echo` is word-level and stemmed, not exact-string: a
+keyword word counts as an echo of the pass's name if its stem equals, or
+is a superstring/substring of, the stem of a word in
+PASS_NAME_TOKENS[pass_id] (e.g. "cancel" against P2's "Cancellation",
+"simplif" against P4's "Simplification", "remove" against P1's
+"Removal", "merge" against P3's "Merging"). This is necessary for the
+fix to actually work — with plain exact-token equality, keywords like
+"cancel" would incorrectly still count as "specific" for reasoning that
+is nothing but P2's own name ("Inverse Gate Cancellation"), since
+"cancel" != "cancellation" as exact strings; and with substring
+containment alone (no stemming), "remove"/"merge" would still slip
+through against "Removal"/"Merging" since the roots diverge right at the
+suffix boundary. `_stem_word` strips one of `_STEM_SUFFIXES = ("ation",
+"ing", "ed", "al", "s")` (longest match first) from a word before the
+comparison.
