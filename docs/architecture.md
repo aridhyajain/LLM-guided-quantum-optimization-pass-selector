@@ -180,7 +180,15 @@ Metrics (`evaluation/metrics.py` and `evaluation/benchmark.py`):
   "Redundant Gate Removal" for P1, from the `PASS_NAMES` dict) doesn't earn
   credit, since several of `PASS_RULES`'s keywords are literally words from
   the pass's own name (`keyword_match_specific` vs. the raw
-  `keyword_match_generic_or_specific`, kept for transparency). Each pass's
+  `keyword_match_generic_or_specific`, kept for transparency). A second,
+  independent route to specific credit is citing a real extracted circuit
+  feature (`FEATURE_NAMES`: the `analyzer/feature_extractor.py` keys such as
+  `consecutive_rotation_count`, plus a few explicit natural-language
+  phrasings, none of which may echo a pass name). It exists because P3's
+  mechanism words ("rotation", "merging") are nearly all its own name, so
+  grounded P3 reasoning was otherwise scoring `UNEXPLAINED_EFFECT`. A
+  diagnostic `specific_via` field (`"keyword"`, `"feature_reference"`,
+  `"both"`, or `None`) records which route applied. Each pass's
   result also reports a four-value `state` (`CONSISTENT`, `NO_OP` —
   specific match but no measurable effect, `UNEXPLAINED_EFFECT` — measurable
   effect but no specific match, `CONTRADICTED` — neither) instead of

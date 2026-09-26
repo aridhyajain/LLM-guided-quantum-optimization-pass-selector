@@ -6,7 +6,10 @@ distinguishes plausible-sounding-but-wrong LLM reasoning from reasoning
 that's actually backed by what happened to the circuit.
 
 DEPENDENCIES:
-- Internal: evaluation/metrics.py (circuit_metrics)
+- Internal: evaluation/metrics.py (circuit_metrics). FEATURE_NAMES mirrors
+  the output keys of analyzer/feature_extractor.py's extract_features(),
+  but that module is not imported here (the match is kept in sync by a
+  test instead)
 - External: `re` (stdlib, word tokenization only); depends at integration
   time on optimizer/pass_manager.py's PassManager.run_with_states() to
   supply the per-pass before/after circuit states this module verifies
@@ -35,6 +38,31 @@ CONSTANTS:
         "metrics": list[str] — which circuit_metrics() key(s) should
           show improvement if the pass's claimed effect is real (e.g.
           P5 checks "depth")
+
+  FEATURE_NAMES: dict[str, tuple[str, ...]]
+    - Maps every key extract_features() returns (qubits, gate_count,
+      circuit_depth, two_qubit_gate_count, cnot_count,
+      gate_type_histogram, adjacent_inverse_pair_count,
+      consecutive_rotation_count, parallelism_ratio,
+      max_same_qubit_pair_block_length) to a short, explicit tuple of
+      accepted phrasings: the snake_case identifier plus a few
+      natural-language forms (e.g. adjacent_inverse_pair_count ->
+      "adjacent_inverse_pair_count", "adjacent inverse pair count",
+      "inverse pair count", "inverse gate pairs"). Citing any of them is
+      the second route to specific credit (see FIX 3 below).
+    - Deliberately explicit, not fuzzy. No phrasing may be a pass-name
+      echo, or it would reopen FIX 1's loophole. Two exceptions follow
+      from that:
+        - circuit_depth accepts only the literal identifier
+          "circuit_depth". The natural phrase "circuit depth" is most of
+          P5's name ("Circuit Depth Reduction"), so accepting it would
+          give BASELINE_REASONING["P5"] specific credit.
+        - qubits does not accept the bare identifier "qubits", which is
+          too common in ordinary prose ("acts on both qubits") to count
+          as citing the feature; only "qubit count" / "number of qubits".
+    - tests/test_explanation_consistency.py checks that the key set
+      equals extract_features()'s output keys, so a new feature added
+      there fails a test until it's added here too.
 
 FUNCTIONS:
   _normalise_text(text) -> str
@@ -80,7 +108,21 @@ FUNCTIONS:
   _has_specific_keyword(explanation, keywords, pass_id) -> bool
     - True if at least one keyword matched by `_matched_keywords` is NOT
       a pass-name echo per `_is_pass_name_echo`. This is what actually
-      drives "consistent" — see FIX 1 below.
+      drives "consistent" — see FIX 1 below. (Since FIX 3 it is one of
+      two routes to keyword_match_specific, not the only one.)
+
+  _matched_feature_references(explanation) -> list[str]
+    - Every FEATURE_NAMES key cited in the normalised explanation, in
+      FEATURE_NAMES order. A phrasing matches only as a whole term (not
+      preceded or followed by a letter, digit, or underscore), so
+      "gate_count" inside "two_qubit_gate_count" is not also read as a
+      gate_count reference.
+
+  _has_feature_reference(explanation) -> bool
+    - True if _matched_feature_references returns anything. Pass-
+      agnostic: citing any real feature counts for any pass (a
+      reference to a feature irrelevant to the pass still needs the
+      pass's own measurable effect to reach CONSISTENT).
 
   _metric_decreased(before, after, metric) -> bool
     - True if after[metric] < before[metric] (simple decrease check).
@@ -106,10 +148,15 @@ FUNCTIONS:
               measurable effect
             "UNKNOWN_PASS" — pass_id isn't in PASS_RULES; no metrics
               are computed in this case
-        keyword_match_specific (bool) — a relevant keyword was matched
-          AND it wasn't just an echo of the pass's own canonical name
-          (see FIX 1 below); this is what "consistent"/"state" is based
+        keyword_match_specific (bool) — EITHER a relevant keyword was
+          matched that isn't just an echo of the pass's own canonical
+          name (FIX 1), OR the explanation cites a real extracted
+          feature (FIX 3); this is what "consistent"/"state" is based
           on, not the raw match
+        specific_via (str | None) — which route granted
+          keyword_match_specific: "keyword", "feature_reference",
+          "both", or None (no specific credit). Diagnostic only; it
+          doesn't change how "state" or "consistent" are computed
         keyword_match_generic_or_specific (bool) — the old raw
           substring match (any relevant keyword present at all,
           including pure name-echoes), kept for transparency/debugging
@@ -189,6 +236,20 @@ since the initial implementation (tests: tests/test_explanation_consistency.py):
     even though they're just the verb form of the pass's own name. Both
     the keyword and the name word are now run through `_stem_word`
     before the containment/equality check, closing this gap.
+  FIX 3 (feature references as a second route to specific credit): a
+    real Gemini run showed a side effect of FIX 1. P3's mechanism
+    vocabulary ("rotation", "merge"/"merging") is almost entirely its
+    own name ("Rotation Gate Merging"), so even well-grounded reasoning
+    like "Selected based on the measured consecutive_rotation_count of
+    1, providing direct evidence for adjacent rotation gate merging."
+    got keyword_match_specific=False and scored UNEXPLAINED_EFFECT.
+    Citing a real feature (FEATURE_NAMES, via _has_feature_reference)
+    now also counts as specific; that text scores
+    specific_via="feature_reference". The keyword route is unchanged and
+    still says False for it on its own. BASELINE_REASONING cites no
+    feature, so it still never scores CONSISTENT. The four-value state
+    logic and "consistent == (state == 'CONSISTENT')" are unchanged; FIX
+    3 only widens what counts as specific.
 
 NOTES: Known limitation — keyword matching is substring-based and has no
 concept of negation. An explanation like "this pass does NOT reduce

@@ -16,10 +16,12 @@ Rules are intentionally simple and measurable:
     P6 -> unnecessary operations such as barriers/resets are reduced
 
 A pass is considered explanation-consistent only when the stated
-reasoning contains a *specific* relevant concept (not just an echo of
-the pass's own canonical name, see PASS_NAMES / `keyword_match_specific`
-below) and the corresponding measurable effect is observed between that
-pass's before/after circuit states.
+reasoning is *specific* and the corresponding measurable effect is
+observed between that pass's before/after circuit states. Reasoning is
+specific if it contains a relevant concept that isn't just an echo of
+the pass's own canonical name (see PASS_NAMES), OR if it cites a real
+circuit feature computed by analyzer/feature_extractor.py (see
+FEATURE_NAMES) -- `keyword_match_specific` below.
 """
 
 import re
@@ -108,6 +110,55 @@ PASS_RULES = {
         ],
         "metrics": ["gate_count"],
     },
+}
+
+
+# Every feature key analyzer/feature_extractor.py's extract_features()
+# returns (the values the LLM actually sees in its prompt), mapped to the
+# exact phrasings accepted as a reference to it. Citing one of these is a
+# second, independent route to specific credit: it grounds the reasoning
+# in a measured value even when the mechanism vocabulary overlaps the
+# pass's own name (e.g. P3's "rotation"/"merging" vs "Rotation Gate
+# Merging").
+#
+# Deliberately a short explicit list, not fuzzy matching. No phrasing may
+# be a pass-name echo, or this would reopen the loophole
+# _has_specific_keyword closes -- which is why "circuit depth" (most of
+# P5's "Circuit Depth Reduction") is not accepted, only the literal
+# identifier "circuit_depth". Likewise the bare word "qubits" is too
+# common in ordinary prose to count as citing the "qubits" feature.
+FEATURE_NAMES = {
+    "qubits": ("qubit count", "number of qubits"),
+    "gate_count": ("gate_count", "gate count", "number of gates"),
+    "circuit_depth": ("circuit_depth",),
+    "two_qubit_gate_count": (
+        "two_qubit_gate_count",
+        "two-qubit gate count",
+        "two qubit gate count",
+        "number of two-qubit gates",
+    ),
+    "cnot_count": ("cnot_count", "cnot count", "cx count", "number of cnots"),
+    "gate_type_histogram": (
+        "gate_type_histogram",
+        "gate type histogram",
+        "gate-type histogram",
+    ),
+    "adjacent_inverse_pair_count": (
+        "adjacent_inverse_pair_count",
+        "adjacent inverse pair count",
+        "inverse pair count",
+        "inverse gate pairs",
+    ),
+    "consecutive_rotation_count": (
+        "consecutive_rotation_count",
+        "consecutive rotation count",
+    ),
+    "parallelism_ratio": ("parallelism_ratio", "parallelism ratio"),
+    "max_same_qubit_pair_block_length": (
+        "max_same_qubit_pair_block_length",
+        "same-qubit-pair block length",
+        "same qubit pair block length",
+    ),
 }
 
 
@@ -205,6 +256,31 @@ def _has_specific_keyword(explanation, keywords, pass_id):
     return any(not _is_pass_name_echo(keyword, pass_id) for keyword in matched)
 
 
+def _matched_feature_references(explanation):
+    """Return every FEATURE_NAMES key the explanation cites, in FEATURE_NAMES order.
+
+    A phrasing only matches as a whole term: it can't be preceded or
+    followed by a letter, digit, or underscore, so e.g. "gate_count"
+    inside "two_qubit_gate_count" is not also read as a "gate_count"
+    reference.
+    """
+    text = _normalise_text(explanation)
+
+    return [
+        feature
+        for feature, phrasings in FEATURE_NAMES.items()
+        if any(
+            re.search(rf"(?<![a-z0-9_]){re.escape(phrase)}(?![a-z0-9_])", text)
+            for phrase in phrasings
+        )
+    ]
+
+
+def _has_feature_reference(explanation):
+    """Check whether an explanation cites a real extracted circuit feature."""
+    return bool(_matched_feature_references(explanation))
+
+
 def _metric_decreased(before, after, metric):
     """Return True when a selected metric decreased after a pass."""
     return after[metric] < before[metric]
@@ -229,7 +305,10 @@ def verify_pass_explanation(pass_id, explanation, before, after):
 
     Output:
         dict:
-            Detailed verification result for the individual pass. The
+            Detailed verification result for the individual pass. A
+            "specific" match is a non-name-echo keyword OR a reference
+            to a real extracted feature; "specific_via" records which
+            ("keyword", "feature_reference", "both", or None). The
             "state" field is always present and is one of:
               - "CONSISTENT": specific keyword match AND measurable effect
               - "NO_OP": specific keyword match, but no measurable effect
@@ -256,11 +335,22 @@ def verify_pass_explanation(pass_id, explanation, before, after):
         explanation,
         rule["keywords"],
     )
-    keyword_match_specific = _has_specific_keyword(
+    specific_via_keyword = _has_specific_keyword(
         explanation,
         rule["keywords"],
         pass_id,
     )
+    specific_via_feature = _has_feature_reference(explanation)
+    keyword_match_specific = specific_via_keyword or specific_via_feature
+
+    if specific_via_keyword and specific_via_feature:
+        specific_via = "both"
+    elif specific_via_keyword:
+        specific_via = "keyword"
+    elif specific_via_feature:
+        specific_via = "feature_reference"
+    else:
+        specific_via = None
 
     before_metrics = circuit_metrics(before)
     after_metrics = circuit_metrics(after)
@@ -292,6 +382,7 @@ def verify_pass_explanation(pass_id, explanation, before, after):
         "consistent": consistent,
         "state": state,
         "keyword_match_specific": keyword_match_specific,
+        "specific_via": specific_via,
         "keyword_match_generic_or_specific": keyword_match_generic_or_specific,
         "measurable_effect": measurable_effect,
         "metric_results": metric_results,

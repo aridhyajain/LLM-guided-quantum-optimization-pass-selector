@@ -1,0 +1,52 @@
+FILE: tests/test_explanation_consistency.py
+PURPOSE: Unit tests for evaluation/explanation_consistency.py's per-pass
+scoring: pass-name echoes don't earn specific credit, the four-value
+"state" field, and feature references as a second route to specific
+credit.
+
+WHAT IS TESTED:
+- FIX 1 (name echo): each pass's canonical PASS_NAMES text alone is not
+  specific (but still satisfies the raw generic match); bare "remove" (P1)
+  and "merge" (P3) verb forms are caught as echoes via stemming; genuine
+  mechanism language is specific for every pass.
+- FIX 2 (state): CONSISTENT / NO_OP / UNEXPLAINED_EFFECT / CONTRADICTED /
+  UNKNOWN_PASS, with consistent == (state == "CONSISTENT").
+- Regression: llm.client.BASELINE_REASONING never scores CONSISTENT on
+  input/example.qasm run through all six passes.
+- FIX 3 (feature references):
+    - FEATURE_NAMES's keys equal analyzer.feature_extractor.extract_features()'s
+      output keys (guards against drift).
+    - The verbatim P3 reasoning from a real Gemini run ("Selected based on
+      the measured consecutive_rotation_count of 1, providing direct
+      evidence for adjacent rotation gate merging.") is specific with
+      specific_via="feature_reference", while the keyword route alone
+      still says False for it.
+    - For every pass, a feature reference with no mechanism keywords at
+      all (keyword_match_generic_or_specific False) still earns specific
+      credit and scores CONSISTENT given a measurable effect.
+    - Pure name-echo text (PASS_NAMES, BASELINE_REASONING, and
+      hand-written echoes such as "Circuit depth reduction reduces the
+      circuit depth." for P5) is neither a feature reference nor specific;
+      specific_via is None.
+    - specific_via is "both" / "keyword" in the corresponding cases.
+    - Feature phrasings match whole terms only ("two_qubit_gate_count"
+      is not also read as "gate_count"), and bare "qubits" is not a
+      feature reference.
+
+DEPENDENCIES:
+- Internal: evaluation/explanation_consistency.py (FEATURE_NAMES,
+  PASS_NAMES, PASS_RULES, _has_feature_reference, _has_specific_keyword,
+  _matched_feature_references, verify_pass_explanation),
+  analyzer/feature_extractor.py (extract_features),
+  optimizer/pass_manager.py (PassManager), passes (pass_registry),
+  parser (load_qasm), llm/client.py (BASELINE_REASONING)
+- External: qiskit (QuantumCircuit), pathlib, sys
+
+EXECUTION:
+- pytest tests/test_explanation_consistency.py -v
+- python tests/test_explanation_consistency.py
+
+STATUS: done — 18 tests, all passing offline.
+
+NOTES: Uses small synthetic circuits (repeated H gates) to control whether
+a pass had a measurable effect, independently of the explanation text.
