@@ -1,5 +1,5 @@
 FILE: tests/test_llm_client.py
-PURPOSE: Unit test suite for OpenAI API client, single retry logic, baseline fallback,
+PURPOSE: Unit test suite for Gemini API client, single retry logic, baseline fallback,
 temperature propagation, and error handling (llm/client.py).
 
 WHAT IS TESTED:
@@ -12,17 +12,29 @@ WHAT IS TESTED:
 - Functional select_passes wrapper with custom mock client.
 - Baseline fallback schema completeness (all 6 passes with non-empty reasoning).
 - LLMClient model and temperature configuration preservation.
-- Temperature propagation end-to-end: verifies custom temperature (e.g. 0.7) reaches chat.completions.create.
+- Temperature propagation end-to-end: verifies custom temperature (e.g. 0.7) reaches GenerateContentConfig passed to models.generate_content.
 - Temperature default behavior: verifies default temperature 0.0 is used when omitted.
+- Bad JSON on attempt 1 then unknown pass ID on attempt 2 -> retry, then baseline fallback.
+- Empty response text (response.text is None, e.g. safety block) -> treated as invalid and retried.
+- google.genai.errors.ServerError (503) then success -> accepted on retry.
+- google.genai.errors.ClientError (429) on both attempts -> fallback naming the HTTP code.
+- GEMINI_API_KEY env var is read when api_key is not passed.
+- Request shape: model, prompt contents, system_instruction=SYSTEM_PROMPT, response_mime_type
+  "application/json", and response_schema passed to models.generate_content.
+- build_response_schema(): required keys, sequence enum == PASS_CATALOGUE IDs, reasoning string props.
+- Contract pinning: BASELINE_REASONING exact text, and exact return-key sets for the llm and
+  baseline_fallback paths (main.py / evaluation/ depend on these).
 
 DEPENDENCIES:
-- Internal: llm/client.py (LLMClient, select_passes, get_baseline_fallback, BASELINE_SEQUENCE, DEFAULT_MODEL, DEFAULT_TEMPERATURE)
-- External: unittest, unittest.mock, json, os
+- Internal: llm/client.py (LLMClient, select_passes, get_baseline_fallback, BASELINE_SEQUENCE, BASELINE_REASONING, DEFAULT_MODEL, DEFAULT_TEMPERATURE, build_response_schema), llm/prompt.py (PASS_CATALOGUE, SYSTEM_PROMPT)
+- External: unittest, unittest.mock, json, os, google-genai (errors, types)
 
 EXECUTION:
 - pytest tests/test_llm_client.py -v
 - python -m unittest tests/test_llm_client.py
 
-STATUS: done — all 11 test cases passing offline without network access or live API keys.
+STATUS: done — all 21 test cases passing offline without network access or live API keys.
 
-NOTES: Includes MockOpenAIClient helper for deterministic mock completions.
+NOTES: Includes MockGeminiClient helper (mocks google.genai.Client.models.generate_content; records
+call kwargs so tests can inspect the GenerateContentConfig) for deterministic mock responses.
+Also imported by tests/test_determinism.py.

@@ -6,12 +6,12 @@ WHAT IS TESTED:
 - Determinism metrics on 100% identical sequence distributions (exact_match_rate == 1.0).
 - Determinism metrics on divergent sequence distributions (correct count of unique sequences and match rates).
 - Mock-driven execution of run_determinism_experiment with offline result JSON saving.
-- End-to-end temperature propagation: proves configured temperature (e.g. 0.5) is passed to LLM client API calls.
+- End-to-end temperature propagation: proves configured temperature (e.g. 0.5) is passed to LLM client API calls (via the GenerateContentConfig given to models.generate_content).
 
 DEPENDENCIES:
 - Internal:
     - experiments/determinism.py (calculate_determinism_metrics, run_determinism_experiment)
-    - tests/test_llm_client.py (MockOpenAIClient)
+    - tests/test_llm_client.py (MockGeminiClient)
 - External: unittest, json, os, tempfile (standard library)
 
 EXECUTION:

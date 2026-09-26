@@ -9,7 +9,7 @@ from experiments.determinism import (
     calculate_determinism_metrics,
     run_determinism_experiment,
 )
-from tests.test_llm_client import MockOpenAIClient
+from tests.test_llm_client import MockGeminiClient
 
 
 class TestDeterminismExperiment(unittest.TestCase):
@@ -78,7 +78,7 @@ class TestDeterminismExperiment(unittest.TestCase):
 
         # 4 runs return ["P2", "P3"], 1 run returns ["P1", "P2"]
         mock_responses = [resp_p2_p3, resp_p2_p3, resp_p1_p2, resp_p2_p3, resp_p2_p3]
-        mock_client = MockOpenAIClient(mock_responses)
+        mock_client = MockGeminiClient(mock_responses)
 
         result = run_determinism_experiment(
             features=self.features,
@@ -105,7 +105,7 @@ class TestDeterminismExperiment(unittest.TestCase):
             "reasoning": {"P2": "r2", "P3": "r3"},
         })
         mock_responses = [resp, resp, resp]
-        mock_client = MockOpenAIClient(mock_responses)
+        mock_client = MockGeminiClient(mock_responses)
 
         result = run_determinism_experiment(
             features=self.features,
@@ -119,7 +119,7 @@ class TestDeterminismExperiment(unittest.TestCase):
         self.assertEqual(result["temperature"], 0.5)
         self.assertEqual(mock_client.call_count, 3)
         for kwargs in mock_client.all_kwargs:
-            self.assertEqual(kwargs.get("temperature"), 0.5)
+            self.assertEqual(kwargs["config"].temperature, 0.5)
 
 
 if __name__ == "__main__":
