@@ -101,7 +101,10 @@ FUNCTIONS:
       comparison, and explanation-consistency: per-pass verdicts + score
       for the LLM arm (or the not-scored reason, on baseline_fallback),
       and per-pass verdicts + score + the canned-reasoning-control caveat
-      for the fixed-baseline arm).
+      for the fixed-baseline arm). Each per-pass verdict line prints both
+      the bool and the four-state diagnostic, e.g.
+      `P2: consistent=True state=CONSISTENT` (same values as the saved
+      JSON's per-pass `consistent` / `state` fields).
     - If `save` is True (default), writes the full result dict as JSON to
       results/<circuit_id>_comparison.json (creating results/ if needed).
     - Input: `qasm_path` — str or Path to an OpenQASM 2.0 file;
@@ -149,7 +152,8 @@ verify_explanations() was never invoked anywhere in the pipeline despite
 being fully implemented and tested in isolation — that gap is now closed.
 
 NOTES: Verified end-to-end via `python main.py input/example.qasm` on the
-baseline_fallback path (no OpenAI credits available in this environment)
+baseline_fallback path (at the time, before the switch to Gemini, no OpenAI
+credits were available in this environment)
 and via the full pytest suite (all passing) — confirms the new
 run_with_states()/verify_explanations() wiring doesn't break existing
 metrics/equivalence behavior even when the LLM call itself fails.

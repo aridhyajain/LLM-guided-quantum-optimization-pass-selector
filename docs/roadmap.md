@@ -25,7 +25,9 @@ The point of this phase is to prove the pipeline connects. Depth comes later.
 - Confirm each pass runs standalone on `input/example.qasm` without errors
 
 ### M2 — Live LLM call + validator wiring
-- Wire the actual OpenAI API call (`llm/` — new module, e.g. `client.py`)
+- Wire the actual LLM API call (`llm/` — new module, e.g. `client.py`). Originally
+  built on OpenAI; the team has since switched to Gemini (`google-genai`,
+  `gemini-3.5-flash-lite`), see `architecture.md` "LLM Interface"
 - Load the API key from `.env` via `python-dotenv`. **Never hardcode it**
 - Enforce the JSON output contract from `architecture.md` (`sequence` + `reasoning`)
 - Wire `validator.py` into the live path: reject unknown pass IDs, malformed JSON,

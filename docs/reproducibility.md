@@ -20,7 +20,7 @@ reproducibility") — and is not covered here.
 3. Verify what actually got installed matches `requirements.txt`:
 
    ```bash
-   pip freeze | grep -iE "qiskit|openai|python-dotenv|matplotlib|pandas|pytest"
+   pip freeze | grep -iE "qiskit|google-genai|python-dotenv|matplotlib|pandas|pytest"
    ```
 
    If any version differs from `requirements.txt`, reinstall with

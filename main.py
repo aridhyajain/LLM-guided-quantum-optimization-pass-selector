@@ -172,13 +172,19 @@ def run_pipeline(qasm_path: Path, save: bool = True) -> dict:
     else:
         print(f"  LLM sequence   : score={llm_explanation_consistency['score']:.2f}")
         for pass_id, pass_result in llm_explanation_consistency["results"].items():
-            print(f"    {pass_id}: consistent={pass_result.get('consistent')}")
+            print(
+                f"    {pass_id}: consistent={pass_result.get('consistent')} "
+                f"state={pass_result.get('state')}"
+            )
     print(
         f"  fixed baseline : score={baseline_explanation_consistency['score']:.2f} "
         "(canned-reasoning control, not a fair comparison -- see note in saved JSON)"
     )
     for pass_id, pass_result in baseline_explanation_consistency["results"].items():
-        print(f"    {pass_id}: consistent={pass_result.get('consistent')}")
+        print(
+            f"    {pass_id}: consistent={pass_result.get('consistent')} "
+            f"state={pass_result.get('state')}"
+        )
 
     result = {
         "circuit_id": circuit_id,

@@ -94,7 +94,34 @@ Expected output format (JSON, to make validation easy):
 
 **Validator** (`llm/validator.py`): Validates that returned pass sequences are non-empty lists of unique valid pass IDs belonging to `VALID_PASSES`, that `reasoning` keys exactly match the selected `sequence` entries, and defensively parses/rejects malformed JSON before execution.
 
-**LLM Client** (`llm/client.py`): Connects to OpenAI API using structured JSON output (`response_format={"type": "json_object"}`), temperature 0, secure `.env` key loading, single-attempt retry on failure, and deterministic baseline fallback (`["P1", "P2", "P3", "P4", "P5", "P6"]`).
+**LLM provider:** Google Gemini via the `google-genai` SDK, model
+`gemini-3.5-flash-lite` by default (overridable with the `GEMINI_MODEL` env
+var). `gemini-2.5-flash-lite` was the first choice but now returns 404 ("no
+longer available to new users"), so the default moved to Google's suggested
+replacement. Switched from OpenAI (`gpt-4o-mini`) by team decision; OpenAI is fully
+removed, not kept as a fallback provider.
+
+**LLM Client** (`llm/client.py`): Calls `client.models.generate_content` with
+`SYSTEM_PROMPT` as the `system_instruction`, temperature 0, and
+schema-constrained structured output (`response_mime_type="application/json"`
+plus a `response_schema` built from `PASS_CATALOGUE`). Unlike OpenAI's
+`json_object` mode, which only guaranteed syntactically valid JSON, the schema
+constrains decoding to the `{"sequence": [...], "reasoning": {...}}` shape:
+both keys required, `sequence` a non-empty array whose items are enum-limited
+to the known pass IDs, `reasoning` an object of per-pass strings. The schema
+cannot express "no duplicate passes" or "reasoning keys exactly match
+`sequence`", so the raw response text still goes through
+`llm/validator.py`'s `parse_and_validate` unchanged. The API key is read from
+`GEMINI_API_KEY` (`.env` via python-dotenv). On any failure — validation
+failure, `google.genai.errors.APIError` (`ClientError` 4xx incl. 429 rate
+limits, `ServerError` 5xx), transport error, missing key, or empty response
+text — it retries once, then falls back to the deterministic baseline
+(`["P1", "P2", "P3", "P4", "P5", "P6"]` with `BASELINE_REASONING`,
+`source="baseline_fallback"`). The SDK's own HTTP retries are left at their
+default (off), so the client's single retry is the only one. Automatic
+function calling (AFC) is explicitly disabled in the request config: no tools
+are passed, and leaving it enabled made the SDK log a "Direct use of automatic
+function calling (AFC) ... is not recommended" warning on each run.
 
 ---
 
@@ -191,8 +218,9 @@ Metrics (`evaluation/metrics.py` and `evaluation/benchmark.py`):
       check LLM explanations against what a pass actually did; see
       `docs/reference/optimizer/pass_manager.txt`
 - [x] Actual LLM API integration with retry, fallback & logging
-      (`llm/client.py`, `llm/logger.py`) — connects to OpenAI API using
-      structured JSON output, temperature 0, secure `.env` key loading,
+      (`llm/client.py`, `llm/logger.py`) — connects to the Gemini API
+      (`gemini-3.5-flash-lite`) using schema-constrained structured JSON
+      output, temperature 0, secure `.env` key loading,
       single-attempt retry on failure, and deterministic baseline
       fallback. `main.py` imports and calls it (`llm.client.select_passes`)
 - [x] Parsing layer implemented — `parser/load_qasm()` / `load_qasm_string()`
@@ -265,7 +293,8 @@ Metrics (`evaluation/metrics.py` and `evaluation/benchmark.py`):
       analysis (`experiments/failure_analysis.py`)
 - [x] Reproducibility, M1 scope (Phase 3) — `requirements.txt` now pins
       exact installed versions (`qiskit==2.5.2`, `matplotlib==3.11.1`,
-      `pandas==3.0.3`, `python-dotenv==1.2.2`, `openai==3.7.0`,
+      `pandas==3.0.3`, `python-dotenv==1.2.2`, `google-genai==2.25.0`
+      (replaced `openai==3.7.0` in the Gemini switch),
       `pytest==9.1.0`); reviewed `passes/`/`optimizer/` for
       non-determinism (no RNG/seeding anywhere; pass execution order is
       always driven by the explicit `sequence` list, never dict

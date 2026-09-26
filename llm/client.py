@@ -1,4 +1,4 @@
-"""OpenAI API client with validation, single retry, logging, and baseline fallback."""
+"""Gemini API client with validation, single retry, logging, and baseline fallback."""
 
 import logging
 import os
@@ -11,18 +11,17 @@ try:
 except ImportError:  # pragma: no cover
     pass
 
-try:
-    from openai import OpenAI
-except ImportError:  # pragma: no cover
-    OpenAI = None  # type: ignore
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types
 
 from llm.logger import LLMLogger
-from llm.prompt import SYSTEM_PROMPT, build_prompt
+from llm.prompt import PASS_CATALOGUE, SYSTEM_PROMPT, build_prompt
 from llm.validator import parse_and_validate
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+DEFAULT_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 DEFAULT_TEMPERATURE = 0.0
 BASELINE_SEQUENCE = ["P1", "P2", "P3", "P4", "P5", "P6"]
 BASELINE_REASONING = {
@@ -33,6 +32,42 @@ BASELINE_REASONING = {
     "P5": "Baseline fallback: Circuit Depth Reduction",
     "P6": "Baseline fallback: Unnecessary Operation Removal",
 }
+
+
+def build_response_schema() -> types.Schema:
+    """Build the Gemini response schema for the {"sequence", "reasoning"} contract.
+
+    Constrains decoding so that "sequence" is a non-empty array of known pass
+    IDs (enum over PASS_CATALOGUE) and "reasoning" is an object of per-pass
+    strings. The schema cannot express "reasoning keys exactly match sequence"
+    or "no duplicate passes", so llm/validator.py still enforces those.
+
+    Returns
+    -------
+    types.Schema
+        Schema object passed as GenerateContentConfig.response_schema.
+    """
+    pass_ids = list(PASS_CATALOGUE.keys())
+    return types.Schema(
+        type=types.Type.OBJECT,
+        properties={
+            "sequence": types.Schema(
+                type=types.Type.ARRAY,
+                items=types.Schema(type=types.Type.STRING, enum=pass_ids),
+                min_items=1,
+            ),
+            "reasoning": types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    pass_id: types.Schema(type=types.Type.STRING)
+                    for pass_id in pass_ids
+                },
+                property_ordering=pass_ids,
+            ),
+        },
+        required=["sequence", "reasoning"],
+        property_ordering=["sequence", "reasoning"],
+    )
 
 
 def get_baseline_fallback(
@@ -59,7 +94,7 @@ def get_baseline_fallback(
 
 
 class LLMClient:
-    """Client for querying OpenAI to select and order quantum optimization passes."""
+    """Client for querying Gemini to select and order quantum optimization passes."""
 
     def __init__(
         self,
@@ -74,54 +109,58 @@ class LLMClient:
         Parameters
         ----------
         api_key : Optional[str]
-            OpenAI API key. If None, reads from OPENAI_API_KEY environment variable.
+            Gemini API key. If None, reads from GEMINI_API_KEY environment variable.
         model : Optional[str]
-            Model name to use. Defaults to DEFAULT_MODEL (or OPENAI_MODEL env var).
+            Model name to use. Defaults to DEFAULT_MODEL (or GEMINI_MODEL env var).
         temperature : float
             Sampling temperature. Defaults to 0.0 for deterministic outputs.
         client : Optional[Any]
-            Pre-configured OpenAI client (useful for unit testing and dependency injection).
+            Pre-configured google.genai.Client (useful for unit testing and dependency injection).
         log_path : Optional[str]
             Optional path to interaction log file (defaults to results/llm_transcripts.jsonl).
         """
-        self.api_key = api_key or os.getenv("OPENAI_API_KEY")
+        self.api_key = api_key or os.getenv("GEMINI_API_KEY")
         self.model = model or DEFAULT_MODEL
         self.temperature = temperature
         self._client = client
         self.logger = LLMLogger(log_path=log_path) if log_path else LLMLogger()
 
     def _get_client(self) -> Any:
-        """Instantiate or return the OpenAI client instance."""
+        """Instantiate or return the google.genai client instance."""
         if self._client is not None:
             return self._client
 
         if not self.api_key:
             raise ValueError(
-                "OpenAI API key is missing. Set OPENAI_API_KEY in environment or .env file."
+                "Gemini API key is missing. Set GEMINI_API_KEY in environment or .env file."
             )
 
-        if OpenAI is None:
-            raise ImportError(
-                "openai package is not installed. Please install requirements."
-            )
-
-        self._client = OpenAI(api_key=self.api_key)
+        self._client = genai.Client(api_key=self.api_key)
         return self._client
 
-    def _execute_api_call(self, prompt: str) -> str:
-        """Send a single completion request to OpenAI with JSON response format."""
+    def _execute_api_call(self, prompt: str) -> Optional[str]:
+        """Send a single generate_content request to Gemini with schema-constrained JSON output."""
         client = self._get_client()
-        messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": prompt},
-        ]
-        response = client.chat.completions.create(
-            model=self.model,
-            messages=messages,
+        config = types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
             temperature=self.temperature,
-            response_format={"type": "json_object"},
+            response_mime_type="application/json",
+            response_schema=build_response_schema(),
+            # No tools are passed, so AFC has nothing to do; disabling it skips
+            # the SDK's AFC code path and its per-process "Direct use of
+            # automatic function calling (AFC) ..." warning.
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(
+                disable=True
+            ),
         )
-        return response.choices[0].message.content
+        response = client.models.generate_content(
+            model=self.model,
+            contents=prompt,
+            config=config,
+        )
+        # .text is None when Gemini returns no text part (e.g. a safety block);
+        # parse_and_validate rejects non-str input, which triggers the retry.
+        return response.text
 
     def select_passes(
         self, features: dict, circuit_id: Optional[str] = None
@@ -130,7 +169,7 @@ class LLMClient:
 
         The execution flow:
         1. Build prompt from circuit features.
-        2. Attempt 1: Call OpenAI API, parse & validate JSON response, log attempt.
+        2. Attempt 1: Call Gemini API, parse & validate JSON response, log attempt.
         3. If valid -> return result.
         4. If invalid or API exception -> log error, Retry ONCE (Attempt 2).
         5. If Attempt 2 valid -> log and return result.
@@ -193,7 +232,14 @@ class LLMClient:
                 )
 
             except Exception as e:
-                last_error = f"API/Execution error on attempt {attempt}: {e}"
+                # genai_errors.APIError is an HTTP error returned by Gemini
+                # (ClientError 4xx, incl. 429 free-tier rate limits; ServerError
+                # 5xx). Anything else is a transport error (httpx), a missing
+                # API key, or an unexpected SDK failure -- all retried the same way.
+                if isinstance(e, genai_errors.APIError):
+                    last_error = f"Gemini API error (HTTP {e.code}) on attempt {attempt}: {e}"
+                else:
+                    last_error = f"API/Execution error on attempt {attempt}: {e}"
                 logger.warning(last_error)
                 self.logger.log(
                     model=self.model,
@@ -244,7 +290,7 @@ def select_passes(
     features : dict
         Extracted circuit features.
     client : Optional[Any]
-        Optional custom OpenAI client instance.
+        Optional custom google.genai.Client instance.
     model : Optional[str]
         Optional model name override.
     api_key : Optional[str]

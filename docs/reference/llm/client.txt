@@ -1,32 +1,45 @@
 FILE: llm/client.py
-PURPOSE: Connects to the OpenAI API, transmits the formatted feature-aware prompt,
-defensively parses and validates the structured JSON response, executes a single retry
-on validation/API failure, logs all interaction attempts to JSONL transcripts, and falls
-back to a deterministic baseline pass sequence if both attempts fail.
+PURPOSE: Connects to the Google Gemini API (google-genai SDK), transmits the formatted
+feature-aware prompt with a schema-constrained JSON output config, defensively parses and
+validates the response, executes a single retry on validation/API failure, logs all
+interaction attempts to JSONL transcripts, and falls back to a deterministic baseline pass
+sequence if both attempts fail.
 
 DEPENDENCIES:
 - Internal:
-    - llm/prompt.py (build_prompt, SYSTEM_PROMPT)
+    - llm/prompt.py (build_prompt, SYSTEM_PROMPT, PASS_CATALOGUE)
     - llm/validator.py (parse_and_validate)
     - llm/logger.py (LLMLogger)
 - External:
-    - openai (OpenAI SDK client)
-    - python-dotenv (load_dotenv for reading OPENAI_API_KEY from .env)
+    - google-genai (google.genai.Client, google.genai.types, google.genai.errors)
+    - python-dotenv (load_dotenv for reading GEMINI_API_KEY / GEMINI_MODEL from .env)
     - logging, os (standard library)
+
+ENVIRONMENT VARIABLES:
+  GEMINI_API_KEY (required for live calls)
+    - Google AI Studio API key. Read at LLMClient construction when api_key is not passed.
+  GEMINI_MODEL (optional)
+    - Overrides DEFAULT_MODEL. Read once at import time.
 
 CONSTANTS:
   DEFAULT_MODEL: str
-    - The model to call (defaults to "gpt-4o-mini" or OPENAI_MODEL env var).
+    - The model to call (defaults to "gemini-3.5-flash-lite" or GEMINI_MODEL env var).
+      gemini-2.5-flash-lite was the original default but now 404s ("no longer available
+      to new users").
   DEFAULT_TEMPERATURE: float
     - 0.0 for deterministic and reproducible pass selection.
   BASELINE_SEQUENCE: list[str]
     - Fallback pass ordering: ["P1", "P2", "P3", "P4", "P5", "P6"].
   BASELINE_REASONING: dict[str, str]
-    - Default explanation dictionary for fallback passes.
+    - Default explanation dictionary for fallback passes. Also imported by main.py to
+      score the fixed-baseline arm; its text is pinned by tests/test_llm_client.py.
 
 CLASSES:
   LLMClient(api_key=None, model=None, temperature=0.0, client=None, log_path=None)
-    - Client wrapper managing OpenAI API interactions, retry, logging, and fallback.
+    - Client wrapper managing Gemini API interactions, retry, logging, and fallback.
+    - `client`: optional pre-built google.genai.Client (or any object exposing
+      `.models.generate_content(model=, contents=, config=)` returning an object with
+      `.text`) — used for dependency injection / mocking.
     - Methods:
         - select_passes(features: dict, circuit_id=None) -> dict:
             Executes the prompt -> API -> parse -> validate -> retry -> log -> fallback loop.
@@ -35,10 +48,27 @@ CLASSES:
               - "sequence": list[str] (e.g. ["P2", "P3", "P1"])
               - "reasoning": dict[str, str]
               - "source": "llm" | "baseline_fallback"
-              - "attempts": int (1 or 2)
-              - (if fallback: "fallback_reason": str)
+              - "attempts": int (1 or 2) — only when source == "llm"
+              - "fallback_reason": str — only when source == "baseline_fallback"
+        - _execute_api_call(prompt: str) -> Optional[str]:
+            One client.models.generate_content call with
+            GenerateContentConfig(system_instruction=SYSTEM_PROMPT, temperature=self.temperature,
+            response_mime_type="application/json", response_schema=build_response_schema(),
+            automatic_function_calling=AutomaticFunctionCallingConfig(disable=True)).
+            AFC is disabled because no tools are passed; this also stops the SDK's
+            "Direct use of automatic function calling (AFC) ..." warning.
+            Returns response.text (None if Gemini returned no text part, e.g. a safety block;
+            the validator rejects that as invalid, which triggers the retry).
 
 FUNCTIONS:
+  build_response_schema() -> google.genai.types.Schema
+    - Builds the structured-output schema from PASS_CATALOGUE:
+        OBJECT, required ["sequence", "reasoning"]
+          "sequence": ARRAY (min_items=1) of STRING enum [P1..P6]
+          "reasoning": OBJECT with optional STRING properties P1..P6
+    - Cannot express uniqueness of sequence items or "reasoning keys == sequence";
+      llm/validator.py still enforces both.
+
   get_baseline_fallback(reason: str = ...) -> dict
     - Returns deterministic baseline pass sequence and reasoning.
     - Input: `reason` — str explanation of why fallback was triggered
@@ -49,34 +79,48 @@ FUNCTIONS:
     - Top-level convenience function for selecting optimization passes.
     - Input:
         - `features`: circuit feature dict
-        - `client`: optional custom OpenAI client instance
+        - `client`: optional custom google.genai.Client instance (or mock)
         - `model`: optional model name override
         - `api_key`: optional API key override
         - `circuit_id`: optional circuit identifier for logging
         - `log_path`: optional custom log file path
         - `temperature`: sampling temperature (defaults to DEFAULT_TEMPERATURE = 0.0)
-    - Output: structured pass selection dict
-    - Side effects: invokes OpenAI API (or mock client if provided) and logs interaction
+    - Output: structured pass selection dict (same shape as LLMClient.select_passes)
+    - Side effects: invokes Gemini API (or mock client if provided) and logs interaction
     - Errors: catches API / JSON / validation errors and recovers gracefully via fallback
 
 ERROR HANDLING:
-- Missing API key: logs warning and triggers baseline fallback without crashing.
-- Malformed JSON / Schema mismatch / API timeout: logs warning, records transcript, triggers exactly 1 retry.
-- Persistent failure after retry: logs error, logs fallback event, and returns deterministic baseline fallback.
+- Missing API key: _get_client raises ValueError("Gemini API key is missing ..."), which is
+  caught like any other attempt failure; both attempts fail -> baseline fallback.
+- google.genai.errors.APIError (ClientError for 4xx incl. 429 RESOURCE_EXHAUSTED on the free
+  tier; ServerError for 5xx): logged as "Gemini API error (HTTP <code>) ...", retried once.
+- Transport errors (httpx) and any other exception: logged as "API/Execution error ...",
+  retried once. A catch-all is kept deliberately so network failures can't crash main.py.
+- Malformed JSON / schema mismatch / empty response text: logs warning, records transcript,
+  triggers exactly 1 retry.
+- Persistent failure after retry: logs error, logs fallback event, and returns deterministic
+  baseline fallback.
 
 RETRY BEHAVIOR:
-- Maximum 1 retry attempt (2 total attempts). No infinite loops.
+- Maximum 1 retry attempt (2 total attempts), immediate (no backoff). No infinite loops.
+- The google-genai SDK's own HTTP retries are off by default (no HttpRetryOptions set), so
+  this is the only retry layer and transcript attempt counts are exact.
 
 FALLBACK BEHAVIOR:
 - Deterministic fallback sequence: ["P1", "P2", "P3", "P4", "P5", "P6"] with baseline reasoning.
 
 USED BY:
-- Intended to be called by the main end-to-end pipeline (main.py when wired in Phase 1)
+- main.py (select_passes, BASELINE_REASONING)
 - experiments/determinism.py
 - evaluation / benchmarking (M3)
 
-STATUS: done — OpenAI client integration, single retry, structured JSON enforcement,
-temperature propagation, interaction logging, deterministic fallback, and mockable interface implemented and tested.
+STATUS: done — Gemini (gemini-3.5-flash-lite) client integration, schema-constrained JSON
+output, single retry, temperature propagation, interaction logging, deterministic fallback,
+and mockable interface implemented and tested (tests/test_llm_client.py, all mocked; no live
+API call is made by the test suite).
 
 NOTES: Never hardcode API keys in source or test code. The client accepts an optional
-custom/mock client for unit testing without live API keys or network access.
+custom/mock client for unit testing without live API keys or network access. Migrated from
+OpenAI (gpt-4o-mini, json_object mode) — OpenAI support is fully removed, not kept as a
+fallback provider. Retrying immediately on a 429 will usually hit the same rate limit, so a
+free-tier quota error typically ends in baseline_fallback.

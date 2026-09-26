@@ -79,7 +79,7 @@ def run_determinism_experiment(
     n_runs : int
         Number of repeated queries to execute.
     client : Optional[Any]
-        Optional custom or mock OpenAI client.
+        Optional custom or mock google.genai client.
     model : str
         Model identifier.
     temperature : float

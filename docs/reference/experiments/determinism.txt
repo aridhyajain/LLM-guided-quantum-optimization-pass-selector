@@ -27,7 +27,7 @@ FUNCTIONS:
     - Input:
         - `features`: circuit features dictionary
         - `n_runs`: number of repetitions (e.g. 10)
-        - `client`: optional mock/live OpenAI client
+        - `client`: optional mock/live google.genai client
         - `model`: model identifier
         - `temperature`: sampling temperature (defaults to 0.0)
         - `circuit_id`: string circuit identifier
