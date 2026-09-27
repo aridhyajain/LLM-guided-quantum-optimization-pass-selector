@@ -162,6 +162,15 @@ FEATURE_NAMES = {
 }
 
 
+# circuit_metrics() key for each FEATURE_NAMES feature whose name differs
+# from it. Features not listed map to a metric of the same name when one
+# exists (gate_count, cnot_count); the rest (e.g.
+# adjacent_inverse_pair_count) have no circuit_metrics() counterpart.
+FEATURE_TO_METRIC = {
+    "circuit_depth": "depth",
+}
+
+
 def _normalise_text(text):
     """Convert explanation text into a simple lowercase string."""
     if text is None:
@@ -281,6 +290,21 @@ def _has_feature_reference(explanation):
     return bool(_matched_feature_references(explanation))
 
 
+def _claimed_metrics(explanation, tracked_metrics):
+    """Return the tracked metrics the explanation specifically cites by feature name.
+
+    Keeps `tracked_metrics` order. Empty when the explanation cites no
+    feature, or only features that aren't among this pass's tracked
+    metrics.
+    """
+    cited = {
+        FEATURE_TO_METRIC.get(feature, feature)
+        for feature in _matched_feature_references(explanation)
+    }
+
+    return [metric for metric in tracked_metrics if metric in cited]
+
+
 def _metric_decreased(before, after, metric):
     """Return True when a selected metric decreased after a pass."""
     return after[metric] < before[metric]
@@ -309,6 +333,10 @@ def verify_pass_explanation(pass_id, explanation, before, after):
             "specific" match is a non-name-echo keyword OR a reference
             to a real extracted feature; "specific_via" records which
             ("keyword", "feature_reference", "both", or None). The
+            "measurable effect" is any of the pass's tracked metrics
+            decreasing -- unless the explanation cites some of them by
+            feature name ("claimed_metrics"), in which case one of
+            those cited metrics must have decreased. The
             "state" field is always present and is one of:
               - "CONSISTENT": specific keyword match AND measurable effect
               - "NO_OP": specific keyword match, but no measurable effect
@@ -364,7 +392,17 @@ def verify_pass_explanation(pass_id, explanation, before, after):
             metric,
         )
 
-    measurable_effect = any(metric_results.values())
+    claimed_metrics = _claimed_metrics(explanation, rule["metrics"])
+
+    if claimed_metrics:
+        # The explanation cited specific tracked metric(s) by name, so one
+        # of THOSE must have moved; another tracked metric moving doesn't
+        # confirm the stated mechanism.
+        measurable_effect = any(metric_results[metric] for metric in claimed_metrics)
+    else:
+        # Keyword-only match, or a cited feature this pass doesn't track:
+        # no reliable claim-to-metric mapping, so any tracked metric counts.
+        measurable_effect = any(metric_results.values())
 
     if keyword_match_specific and measurable_effect:
         state = "CONSISTENT"
@@ -385,6 +423,7 @@ def verify_pass_explanation(pass_id, explanation, before, after):
         "specific_via": specific_via,
         "keyword_match_generic_or_specific": keyword_match_generic_or_specific,
         "measurable_effect": measurable_effect,
+        "claimed_metrics": claimed_metrics,
         "metric_results": metric_results,
         "before_metrics": before_metrics,
         "after_metrics": after_metrics,

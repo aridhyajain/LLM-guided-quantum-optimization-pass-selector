@@ -1,8 +1,8 @@
 FILE: tests/test_explanation_consistency.py
 PURPOSE: Unit tests for evaluation/explanation_consistency.py's per-pass
 scoring: pass-name echoes don't earn specific credit, the four-value
-"state" field, and feature references as a second route to specific
-credit.
+"state" field, feature references as a second route to specific credit,
+and cited metrics having to be the ones that actually moved.
 
 WHAT IS TESTED:
 - FIX 1 (name echo): each pass's canonical PASS_NAMES text alone is not
@@ -32,6 +32,20 @@ WHAT IS TESTED:
     - Feature phrasings match whole terms only ("two_qubit_gate_count"
       is not also read as "gate_count"), and bare "qubits" is not a
       feature reference.
+    - The per-pass feature-reference test gives each pass its own
+      before/after pair and expected claimed_metrics; where the citation
+      names a tracked metric (P1 gate_count, P2 cnot_count) the fixture
+      makes that metric drop, so CONSISTENT stays accurate under FIX 4.
+- FIX 4 (cited metric must move):
+    - P2 citing cnot_count where only gate_count drops -> measurable_effect
+      False, NO_OP (the real gap); where cnot_count drops -> CONSISTENT,
+      claimed_metrics == ["cnot_count"].
+    - P2 citing adjacent_inverse_pair_count (untracked) and a keyword-only
+      P2 explanation both keep the any()-of-tracked-metrics behavior,
+      claimed_metrics == [].
+    - P4 citing circuit_depth maps to the "depth" metric: NO_OP when only
+      gate_count drops, CONSISTENT when depth drops.
+    - Citing two tracked metrics needs only one to move.
 
 DEPENDENCIES:
 - Internal: evaluation/explanation_consistency.py (FEATURE_NAMES,
@@ -46,7 +60,9 @@ EXECUTION:
 - pytest tests/test_explanation_consistency.py -v
 - python tests/test_explanation_consistency.py
 
-STATUS: done — 18 tests, all passing offline.
+STATUS: done — 24 tests, all passing offline.
 
-NOTES: Uses small synthetic circuits (repeated H gates) to control whether
-a pass had a measurable effect, independently of the explanation text.
+NOTES: Uses small synthetic circuits (_flat_circuit: repeated H gates;
+_circuit: explicit H/CX lists, for moving cnot_count or depth
+independently of gate_count) to control which metrics a pass
+measurably changed, independently of the explanation text.

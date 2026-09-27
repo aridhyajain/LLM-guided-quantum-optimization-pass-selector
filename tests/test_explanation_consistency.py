@@ -1,6 +1,6 @@
 """Tests for evaluation/explanation_consistency.py.
 
-Covers three fixes over the original keyword-substring-only scoring:
+Covers four fixes over the original keyword-substring-only scoring:
 
 1. Pass-name echo no longer earns keyword credit. `_has_specific_keyword`
    (backed by `PASS_NAMES`) only counts a keyword match as "specific" when
@@ -19,6 +19,11 @@ Covers three fixes over the original keyword-substring-only scoring:
    mechanism vocabulary ("rotation", "merging") is almost entirely its
    own name, so even well-grounded P3 reasoning was scoring
    UNEXPLAINED_EFFECT under fix 1 alone.
+4. When a feature reference names one of the pass's own tracked metrics
+   (`claimed_metrics`, e.g. P2 citing cnot_count), `measurable_effect`
+   requires one of THOSE metrics to have decreased, not just any tracked
+   metric. Everything else keeps the original any()-of-tracked-metrics
+   behavior.
 
 Run directly: `python tests/test_explanation_consistency.py`
 Also discoverable by pytest, if installed: `pytest tests/`
@@ -54,6 +59,14 @@ def _flat_circuit(num_qubits, num_gates):
     circuit = QuantumCircuit(num_qubits)
     for _ in range(num_gates):
         circuit.h(0)
+    return circuit
+
+
+def _circuit(num_qubits, ops):
+    """Build a circuit from (gate_name, qubit_indices) pairs, e.g. ("cx", (0, 1))."""
+    circuit = QuantumCircuit(num_qubits)
+    for name, qubits in ops:
+        getattr(circuit, name)(*qubits)
     return circuit
 
 
@@ -287,19 +300,47 @@ def test_feature_reference_alone_is_specific_for_every_pass():
     # None of these contain any of that pass's PASS_RULES keywords (checked
     # below via keyword_match_generic_or_specific), so the feature
     # reference is the only thing that can grant specific credit.
-    feature_only_explanations = {
-        "P1": "Measured qubit count is 1 and gate count is 2.",
-        "P2": "Selected because the measured cnot_count is 4.",
-        "P3": "The gate_type_histogram shows 4 rz gates.",
-        "P4": "The measured two_qubit_gate_count is 5.",
-        "P5": "The measured max_same_qubit_pair_block_length is 4.",
-        "P6": "The measured circuit_depth is 7.",
+    #
+    # Each case also carries its own before/after pair and the tracked
+    # metrics its citation claims (fix 4). Where the citation names a
+    # tracked metric, the fixture makes THAT metric decrease, so CONSISTENT
+    # here still proves the feature reference earned specific credit rather
+    # than exposing a fixture that never moved the claimed metric.
+    flat_before = _flat_circuit(1, 2)
+    flat_after = _flat_circuit(1, 1)  # gate_count and depth both decreased
+
+    cases = {
+        # (explanation, before, after, expected claimed_metrics)
+        "P1": (
+            "Measured qubit count is 1 and gate count is 2.",
+            flat_before, flat_after, ["gate_count"],
+        ),
+        "P2": (
+            "Selected because the measured cnot_count is 4.",
+            _circuit(2, [("cx", (0, 1)), ("cx", (0, 1))]),
+            _circuit(2, []),  # cnot_count 2 -> 0
+            ["cnot_count"],
+        ),
+        "P3": (
+            "The gate_type_histogram shows 4 rz gates.",
+            flat_before, flat_after, [],
+        ),
+        "P4": (
+            "The measured two_qubit_gate_count is 5.",
+            flat_before, flat_after, [],
+        ),
+        "P5": (
+            "The measured max_same_qubit_pair_block_length is 4.",
+            flat_before, flat_after, [],
+        ),
+        # circuit_depth maps to "depth", which P6 doesn't track -> any().
+        "P6": (
+            "The measured circuit_depth is 7.",
+            flat_before, flat_after, [],
+        ),
     }
 
-    before = _flat_circuit(1, 2)
-    after = _flat_circuit(1, 1)  # gate_count and depth both decreased
-
-    for pass_id, explanation in feature_only_explanations.items():
+    for pass_id, (explanation, before, after, expected_claimed) in cases.items():
         result = verify_pass_explanation(pass_id, explanation, before, after)
 
         assert result["keyword_match_generic_or_specific"] is False, (
@@ -311,7 +352,12 @@ def test_feature_reference_alone_is_specific_for_every_pass():
             f"credit, got {result}"
         )
         assert result["specific_via"] == "feature_reference"
-        assert result["state"] == "CONSISTENT"
+        assert result["claimed_metrics"] == expected_claimed, (
+            f"{pass_id}: got {result['claimed_metrics']}"
+        )
+        assert result["state"] == "CONSISTENT", (
+            f"{pass_id}: expected CONSISTENT, got {result}"
+        )
 
 
 def test_pure_name_echo_still_not_specific():
@@ -389,6 +435,120 @@ def test_feature_reference_matches_whole_terms_only():
     assert _has_feature_reference("Acts on both qubits.") is False
 
 
+# ---------------------------------------------------------------------------
+# Fix 4: a cited tracked metric must be the one that moved.
+# ---------------------------------------------------------------------------
+
+P2_CITES_CNOT_COUNT = (
+    "The measured cnot_count is 4, evidence of inverse cancellation."
+)
+
+
+def test_cited_metric_that_did_not_move_is_not_a_measurable_effect():
+    # The real gap: P2 tracks gate_count AND cnot_count. Here only
+    # gate_count drops (the two H gates go away, the CX stays), so the
+    # cnot_count the explanation cites never changed.
+    before = _circuit(2, [("h", (0,)), ("h", (0,)), ("cx", (0, 1))])
+    after = _circuit(2, [("cx", (0, 1))])
+
+    result = verify_pass_explanation("P2", P2_CITES_CNOT_COUNT, before, after)
+
+    assert result["metric_results"] == {"gate_count": True, "cnot_count": False}
+    assert result["claimed_metrics"] == ["cnot_count"]
+    assert result["measurable_effect"] is False
+    assert result["keyword_match_specific"] is True
+    assert result["state"] == "NO_OP"
+    assert result["consistent"] is False
+
+
+def test_cited_metric_that_moved_is_consistent():
+    before = _circuit(2, [("cx", (0, 1)), ("cx", (0, 1))])
+    after = _circuit(2, [])
+
+    result = verify_pass_explanation("P2", P2_CITES_CNOT_COUNT, before, after)
+
+    assert result["metric_results"]["cnot_count"] is True
+    assert result["claimed_metrics"] == ["cnot_count"]
+    assert result["measurable_effect"] is True
+    assert result["state"] == "CONSISTENT"
+
+
+def test_cited_feature_not_tracked_by_pass_falls_back_to_any_metric():
+    # adjacent_inverse_pair_count has no circuit_metrics() counterpart, so
+    # it can't pin a metric; any tracked metric moving (gate_count here)
+    # still counts.
+    before = _circuit(2, [("h", (0,)), ("h", (0,)), ("cx", (0, 1))])
+    after = _circuit(2, [("cx", (0, 1))])
+
+    explanation = "The measured adjacent_inverse_pair_count is 1."
+    result = verify_pass_explanation("P2", explanation, before, after)
+
+    assert _matched_feature_references(explanation) == [
+        "adjacent_inverse_pair_count"
+    ]
+    assert result["claimed_metrics"] == []
+    assert result["measurable_effect"] is True
+    assert result["state"] == "CONSISTENT"
+
+
+def test_keyword_only_match_keeps_any_metric_behavior():
+    before = _circuit(2, [("h", (0,)), ("h", (0,)), ("cx", (0, 1))])
+    after = _circuit(2, [("cx", (0, 1))])
+
+    explanation = "Two adjacent gates formed an inverse pair and cancelled out."
+    result = verify_pass_explanation("P2", explanation, before, after)
+
+    assert result["specific_via"] == "keyword"
+    assert result["claimed_metrics"] == []
+    assert result["metric_results"] == {"gate_count": True, "cnot_count": False}
+    assert result["measurable_effect"] is True
+    assert result["state"] == "CONSISTENT"
+
+
+def test_circuit_depth_citation_checks_the_depth_metric():
+    # P4 tracks ["gate_count", "depth"]. Citing "circuit_depth" must map to
+    # circuit_metrics()'s "depth" key. If the mapping were missing, the
+    # citation would match no tracked metric and fall back to any(), and
+    # the gate_count drop below would wrongly make this CONSISTENT.
+    explanation = "The measured circuit_depth is 2."
+
+    # gate_count 4 -> 2, depth stays 2
+    depth_unchanged = verify_pass_explanation(
+        "P4",
+        explanation,
+        _circuit(2, [("h", (0,)), ("h", (0,)), ("h", (1,)), ("h", (1,))]),
+        _circuit(2, [("h", (0,)), ("h", (0,))]),
+    )
+
+    assert depth_unchanged["claimed_metrics"] == ["depth"]
+    assert depth_unchanged["metric_results"] == {"gate_count": True, "depth": False}
+    assert depth_unchanged["measurable_effect"] is False
+    assert depth_unchanged["state"] == "NO_OP"
+
+    # depth 2 -> 1
+    depth_reduced = verify_pass_explanation(
+        "P4", explanation, _flat_circuit(1, 2), _flat_circuit(1, 1)
+    )
+
+    assert depth_reduced["claimed_metrics"] == ["depth"]
+    assert depth_reduced["metric_results"]["depth"] is True
+    assert depth_reduced["state"] == "CONSISTENT"
+
+
+def test_multiple_cited_metrics_need_only_one_to_move():
+    # Citing two tracked metrics is evidence for the pass, not a promise
+    # that both drop: one of the cited metrics moving is enough.
+    before = _circuit(2, [("h", (0,)), ("h", (0,)), ("cx", (0, 1))])
+    after = _circuit(2, [("cx", (0, 1))])
+
+    explanation = "The measured gate_count is 3 and cnot_count is 1."
+    result = verify_pass_explanation("P2", explanation, before, after)
+
+    assert result["claimed_metrics"] == ["gate_count", "cnot_count"]
+    assert result["measurable_effect"] is True
+    assert result["state"] == "CONSISTENT"
+
+
 def _run_manually():
     test_canonical_name_only_reasoning_is_not_specific_for_every_pass()
     test_p1_identity_gate_language_is_specific()
@@ -408,6 +568,12 @@ def _run_manually():
     test_specific_via_both_when_keyword_and_feature_reference()
     test_specific_via_keyword_when_no_feature_reference()
     test_feature_reference_matches_whole_terms_only()
+    test_cited_metric_that_did_not_move_is_not_a_measurable_effect()
+    test_cited_metric_that_moved_is_consistent()
+    test_cited_feature_not_tracked_by_pass_falls_back_to_any_metric()
+    test_keyword_only_match_keeps_any_metric_behavior()
+    test_circuit_depth_citation_checks_the_depth_metric()
+    test_multiple_cited_metrics_need_only_one_to_move()
     print("All explanation-consistency tests passed.")
 
 

@@ -64,6 +64,22 @@ CONSTANTS:
       equals extract_features()'s output keys, so a new feature added
       there fails a test until it's added here too.
 
+  FEATURE_TO_METRIC: dict[str, str]
+    - Maps a FEATURE_NAMES key to its circuit_metrics() key where the
+      names differ: {"circuit_depth": "depth"}. Features not listed map
+      to a metric of the same name if one exists (gate_count,
+      cnot_count); the rest (qubits, two_qubit_gate_count,
+      gate_type_histogram, adjacent_inverse_pair_count,
+      consecutive_rotation_count, parallelism_ratio,
+      max_same_qubit_pair_block_length) have no circuit_metrics()
+      counterpart and can never pin a metric (see FIX 4 below).
+    - Caveat: the names line up but the counting doesn't exactly.
+      Feature gate_count is len(circuit.data) (includes barriers etc.),
+      metric gate_count is circuit.size(); feature cnot_count counts
+      "cx"/"cnot", metric cnot_count counts "cx" only. Fine for "did the
+      cited quantity drop", since both are evaluated on the same
+      before/after pair via circuit_metrics().
+
 FUNCTIONS:
   _normalise_text(text) -> str
     - Lowercases and strips an explanation string; returns "" for None.
@@ -124,6 +140,13 @@ FUNCTIONS:
       reference to a feature irrelevant to the pass still needs the
       pass's own measurable effect to reach CONSISTENT).
 
+  _claimed_metrics(explanation, tracked_metrics) -> list[str]
+    - The subset of `tracked_metrics` (a pass's PASS_RULES "metrics"
+      list) that the explanation cites by feature name, after mapping
+      through FEATURE_TO_METRIC; keeps `tracked_metrics` order. Empty if
+      the explanation cites no feature, or only features that aren't
+      among the pass's tracked metrics.
+
   _metric_decreased(before, after, metric) -> bool
     - True if after[metric] < before[metric] (simple decrease check).
 
@@ -161,8 +184,16 @@ FUNCTIONS:
           substring match (any relevant keyword present at all,
           including pure name-echoes), kept for transparency/debugging
           so both the raw and the name-echo-filtered result are visible
-        measurable_effect (bool)
-        metric_results (dict per metric)
+        measurable_effect (bool) — if claimed_metrics is non-empty, True
+          only when at least one of THOSE metrics decreased; otherwise
+          True when any tracked metric decreased (see FIX 4 below)
+        claimed_metrics (list[str]) — this pass's tracked metrics that
+          the explanation specifically cited via a feature reference
+          (e.g. ["cnot_count"] for P2 citing cnot_count; ["depth"] for
+          P4 citing circuit_depth). Empty when measurable_effect used the
+          any()-of-tracked-metrics fallback. Diagnostic, like specific_via
+        metric_results (dict per metric) — every tracked metric's
+          decreased/not flag, regardless of which ones were claimed
         before_metrics, after_metrics (full circuit_metrics() dicts)
       If pass_id is unknown, returns
       {"pass_id", "consistent": False, "state": "UNKNOWN_PASS",
@@ -250,6 +281,21 @@ since the initial implementation (tests: tests/test_explanation_consistency.py):
     feature, so it still never scores CONSISTENT. The four-value state
     logic and "consistent == (state == 'CONSISTENT')" are unchanged; FIX
     3 only widens what counts as specific.
+  FIX 4 (a cited metric must be the one that moved): measurable_effect
+    was any(metric_results.values()), whichever tracked metric the
+    explanation actually cited. P2 tracks gate_count and cnot_count, so
+    "the measured cnot_count is 4, evidence of inverse cancellation" was
+    confirmed by a gate_count drop even when cnot_count never changed.
+    Now, if the explanation's feature references include one of the
+    pass's tracked metrics (claimed_metrics), at least one of those
+    cited metrics must have decreased; that example now scores NO_OP.
+    Citing several tracked metrics needs only one of them to move (a
+    cited value is evidence, not a promise that every cited quantity
+    drops). Keyword-only matches and citations of untracked features
+    keep the original any() behavior, because there's no reliable
+    keyword-to-metric mapping. Specificity (keyword_match_specific /
+    specific_via) and the four-value state logic are unchanged; FIX 4
+    only tightens measurable_effect.
 
 NOTES: Known limitation — keyword matching is substring-based and has no
 concept of negation. An explanation like "this pass does NOT reduce

@@ -188,7 +188,12 @@ Metrics (`evaluation/metrics.py` and `evaluation/benchmark.py`):
   mechanism words ("rotation", "merging") are nearly all its own name, so
   grounded P3 reasoning was otherwise scoring `UNEXPLAINED_EFFECT`. A
   diagnostic `specific_via` field (`"keyword"`, `"feature_reference"`,
-  `"both"`, or `None`) records which route applied. Each pass's
+  `"both"`, or `None`) records which route applied. When a cited feature
+  is one of the pass's own tracked metrics (e.g. P2 citing `cnot_count`;
+  `circuit_depth` maps to the `depth` metric), the measurable-effect check
+  requires one of those cited metrics to have decreased, reported as
+  `claimed_metrics`. Keyword-only explanations still accept any tracked
+  metric decreasing. Each pass's
   result also reports a four-value `state` (`CONSISTENT`, `NO_OP` —
   specific match but no measurable effect, `UNEXPLAINED_EFFECT` — measurable
   effect but no specific match, `CONTRADICTED` — neither) instead of
