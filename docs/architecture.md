@@ -407,6 +407,28 @@ separately from the fast suite.
 
 ---
 
+## Web app (optional, not part of the pipeline)
+
+`webapp/` is a small localhost-only Streamlit viewer. It is a convenience
+layer, not a pipeline stage: nothing outside `webapp/` imports it, and it
+has no pipeline, pass, prompt, scoring, or metric logic of its own. The
+**Run** tab calls `main.run_pipeline(path, save=False)` on a background
+thread and renders the dict it returns; the **History** tab renders saved
+`results/*comparison.json` and `results/determinism*.json` files and makes
+no API calls. A `baseline_fallback` run is shown with a banner and its LLM
+arm as "not scored", and the fixed-baseline arm's score is labelled a
+canned-reasoning control using the `note` already in the result.
+
+Its one dependency (`streamlit`) is pinned separately in
+`webapp/requirements.txt`, so the pipeline's `requirements.txt` is
+unchanged. Start it from the project root with `python -m webapp`
+(binds to `127.0.0.1`; the app refuses to render on any other address).
+Tests live in `webapp/tests/` and are run with
+`python -m pytest webapp/tests -q` — they are not collected by
+`python -m pytest tests/`. See `docs/reference/webapp/`.
+
+---
+
 ## References
 
 1. D. Mills, I. Williams, J. Swain, G. Matos, E. Rinaldi, and A. Koziell-Pipe,

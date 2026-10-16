@@ -1,0 +1,114 @@
+{
+  "experiment": "determinism",
+  "timestamp": "2026-10-13T17:59:33.627503+00:00",
+  "circuit_id": "redundant_12q",
+  "model": "gemini-3.5-flash-lite",
+  "temperature": 0.0,
+  "features": {
+    "qubits": 12,
+    "gate_count": 138,
+    "circuit_depth": 42,
+    "two_qubit_gate_count": 26,
+    "cnot_count": 26,
+    "gate_type_histogram": {
+      "barrier": 1,
+      "cx": 26,
+      "h": 24,
+      "rx": 24,
+      "rz": 39,
+      "x": 24
+    },
+    "adjacent_inverse_pair_count": 24,
+    "consecutive_rotation_count": 40,
+    "parallelism_ratio": 3.2857,
+    "max_same_qubit_pair_block_length": 3
+  },
+  "metrics": {
+    "number_of_runs": 5,
+    "number_of_unique_sequences": 2,
+    "most_common_sequence": [
+      "P2",
+      "P3"
+    ],
+    "exact_match_rate": 0.8,
+    "unique_sequence_counts": {
+      "[\"P2\", \"P3\"]": 4,
+      "[\"P1\", \"P2\", \"P3\", \"P4\", \"P5\", \"P6\"]": 1
+    }
+  },
+  "runs": [
+    {
+      "run_index": 1,
+      "sequence": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6"
+      ],
+      "source": "baseline_fallback",
+      "attempts": 1,
+      "reasoning": {
+        "P1": "Baseline fallback: Redundant Gate Removal",
+        "P2": "Baseline fallback: Inverse Gate Cancellation",
+        "P3": "Baseline fallback: Rotation Gate Merging",
+        "P4": "Baseline fallback: Gate Pattern Simplification",
+        "P5": "Baseline fallback: Circuit Depth Reduction",
+        "P6": "Baseline fallback: Unnecessary Operation Removal"
+      }
+    },
+    {
+      "run_index": 2,
+      "sequence": [
+        "P2",
+        "P3"
+      ],
+      "source": "llm",
+      "attempts": 2,
+      "reasoning": {
+        "P2": "Selected because the measured adjacent_inverse_pair_count is 24, providing direct evidence for inverse gate cancellation.",
+        "P3": "Selected because the consecutive_rotation_count is 40, providing direct evidence for rotation gate merging."
+      }
+    },
+    {
+      "run_index": 3,
+      "sequence": [
+        "P2",
+        "P3"
+      ],
+      "source": "llm",
+      "attempts": 1,
+      "reasoning": {
+        "P2": "Selected based on the measured adjacent_inverse_pair_count of 24, providing direct evidence for inverse gate cancellation.",
+        "P3": "Selected based on the measured consecutive_rotation_count of 40, providing direct evidence for rotation gate merging."
+      }
+    },
+    {
+      "run_index": 4,
+      "sequence": [
+        "P2",
+        "P3"
+      ],
+      "source": "llm",
+      "attempts": 1,
+      "reasoning": {
+        "P2": "Selected based on the measured adjacent_inverse_pair_count of 24, providing direct evidence for inverse gate cancellation.",
+        "P3": "Selected based on the measured consecutive_rotation_count of 40, providing direct evidence for rotation gate merging."
+      }
+    },
+    {
+      "run_index": 5,
+      "sequence": [
+        "P2",
+        "P3"
+      ],
+      "source": "llm",
+      "attempts": 1,
+      "reasoning": {
+        "P2": "Selected because the measured adjacent_inverse_pair_count is 24, providing direct and strong evidence for inverse gate cancellation.",
+        "P3": "Selected because the measured consecutive_rotation_count is 40, providing direct evidence for rotation gate merging."
+      }
+    }
+  ]
+}

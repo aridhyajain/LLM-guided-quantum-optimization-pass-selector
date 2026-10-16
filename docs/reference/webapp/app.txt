@@ -1,0 +1,123 @@
+FILE: webapp/app.py
+PURPOSE: Optional, localhost-only Streamlit viewer. Runs the existing
+pipeline on a chosen circuit (main.run_pipeline) and renders the dict it
+returns, or renders a saved results/*.json file. NOT part of the pipeline
+and holds no pipeline, pass, prompt, scoring, or metric logic of its own:
+table shaping is delegated to webapp/view_model.py and background-run
+bookkeeping to webapp/runner.py.
+
+DEPENDENCIES:
+- Internal: webapp.view_model (all row/label helpers), webapp.runner
+  (PipelineRunner), main (run_pipeline — imported lazily inside
+  _run_pipeline(), on the worker thread, never at module import)
+- External: streamlit (pinned in webapp/requirements.txt); `json`, `sys`,
+  `pathlib` (stdlib)
+
+MODULE CONSTANTS:
+  PROJECT_ROOT (Path) — parent of webapp/. Inserted into sys.path because
+    Streamlit puts the script's own folder there, not the project root.
+  INPUT_DIR / RESULTS_DIR (Path) — PROJECT_ROOT/input and
+    PROJECT_ROOT/results.
+  LOCAL_ADDRESSES (tuple[str]) — "localhost", "127.0.0.1", "::1"; the only
+    server.address values the app will render under.
+  STATE_LEGEND (str) — caption explaining the four `state` values and the
+    metric columns of the per-pass consistency table.
+
+FUNCTIONS:
+  _require_localhost() -> None
+    - Reads st.get_option("server.address"); if it is not one of
+      LOCAL_ADDRESSES (including unset, which makes Streamlit listen on
+      every interface), shows an error and calls st.stop() so nothing
+      else renders.
+    - Side effects: may halt the script run
+
+  _run_pipeline(qasm_path) -> dict
+    - The function handed to PipelineRunner. Imports main.run_pipeline
+      and returns run_pipeline(qasm_path, save=False). Nothing is written
+      to results/. run_pipeline's printed summary goes to the server's
+      terminal and is ignored — only the returned dict is rendered.
+    - Input: `qasm_path` — Path to an OpenQASM 2.0 file
+    - Output: run_pipeline()'s result dict (see docs/reference/main.txt)
+    - Errors: whatever run_pipeline raises (caught by PipelineRunner)
+
+  _get_runner() -> PipelineRunner
+    - @st.cache_resource singleton: one PipelineRunner per server
+      process, shared across reruns and browser tabs, so at most one
+      pipeline run is ever active.
+
+  _table(rows) -> None
+    - Renders a list of row dicts with st.table(hide_index=True), or a
+      "(nothing to show)" caption when the list is empty.
+
+  render_comparison(result) -> None
+    - The results view for a run_pipeline() dict / *_comparison.json
+      file; used by both tabs. Shows, in order: a prominent error banner
+      when llm_source == "baseline_fallback"; the original / LLM /
+      fixed-baseline metrics table with equivalence labels; the LLM
+      sequence with per-pass reasoning (plus any llm_skipped_passes); the
+      LLM arm's score next to the fixed-baseline arm's score, the latter
+      labelled "canned-reasoning control" with the `note` from the dict;
+      the LLM arm's per-pass consistency table (state, specific_via,
+      claimed_metrics, and one column per metric from metric_results), or
+      a "not scored" notice when the arm is unscored; an expander with
+      the fixed-baseline arm's per-pass table; an expander with the
+      circuit features.
+    - Input: `result` — dict with the keys documented for run_pipeline()
+      in docs/reference/main.txt. Missing keys do not raise.
+    - A None score is always shown as "not scored", never as 0.
+
+  render_determinism(data) -> None
+    - The results view for a results/determinism_*.json file (written by
+      experiments/determinism.py). Shows an error banner naming every run
+      whose source is "baseline_fallback"; experiment settings; the
+      `metrics` block; unique-sequence counts; one row per run with its
+      source and a fallback flag; expanders with per-run reasoning and
+      the circuit features.
+    - Input: `data` — dict with keys experiment, timestamp, circuit_id,
+      model, temperature, features, metrics, runs
+
+  render_run_tab() -> None
+    - Lists input/*.qasm in a selectbox and shows a "Run pipeline"
+      button. Clicking it calls PipelineRunner.start() and reruns. While
+      a run is active the selectbox and button are disabled, and a
+      @st.fragment(run_every=1.0) polls the runner once a second to show
+      a running status with elapsed time; when the run ends the fragment
+      triggers a full rerun, which re-enables the controls, stops the
+      polling, and renders the outcome (render_comparison on success, an
+      error message on failure). The last result stays visible until the
+      next run starts or the server stops.
+    - Side effects: starts a worker thread running the pipeline, which
+      makes the pipeline's usual Gemini API call
+
+  render_history_tab() -> None
+    - Lists results/*comparison.json and results/determinism*.json,
+      loads the chosen file with json.load, classifies it with
+      view_model.classify_result(), and renders it with
+      render_comparison() or render_determinism(). Makes NO API calls
+      and never imports the pipeline. Unreadable or unrecognised files
+      produce a message instead of a crash.
+
+  main() -> None
+    - Sets the page config, calls _require_localhost(), and lays out the
+      "Run" and "History" tabs. Called at module level (Streamlit
+      executes this file as a script on every rerun).
+
+USED BY: launched by webapp/__main__.py (`python -m webapp`). Not
+imported by any other module and not used by the pipeline.
+
+STATUS: implemented.
+
+NOTES:
+- Start it from the project root with `python -m webapp`. A bare
+  `streamlit run webapp/app.py` is deliberately refused by
+  _require_localhost() because it would listen on all interfaces.
+- The app never reads, prints, or displays GEMINI_API_KEY or any .env
+  contents. The key is loaded only by llm/client.py, exactly as in a
+  normal `python main.py` run.
+- Runs started here use save=False, so they do not appear in the History
+  tab. To get a saved file, run `python main.py <circuit>` as before.
+- st.table renders cell text as Markdown, so "->" in a cell is displayed
+  as an arrow.
+- Rendering code here is untested by design (it needs Streamlit); keep
+  any new dict -> rows logic in webapp/view_model.py so it stays covered
+  by webapp/tests/.

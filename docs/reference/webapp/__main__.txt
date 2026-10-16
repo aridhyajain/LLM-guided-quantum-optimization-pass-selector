@@ -1,0 +1,34 @@
+FILE: webapp/__main__.py
+PURPOSE: Start command for the web app. `python -m webapp` launches
+Streamlit on webapp/app.py bound to 127.0.0.1, with Streamlit's usage
+statistics turned off.
+
+DEPENDENCIES:
+- Internal: webapp/app.py (the script it launches)
+- External: streamlit (streamlit.web.cli); `sys`, `pathlib` (stdlib)
+
+FUNCTIONS:
+  main() -> None
+    - Rewrites sys.argv to
+      `streamlit run <webapp/app.py> --server.address 127.0.0.1
+      --browser.gatherUsageStats false <any extra args>` and calls
+      Streamlit's CLI entry point.
+    - Input: none (extra command-line arguments are passed through to
+      Streamlit, e.g. `python -m webapp --server.port 8502` or
+      `--server.headless true`)
+    - Output: none; exits with Streamlit's exit code
+    - Side effects: runs a local web server until stopped with Ctrl+C
+
+USED BY: run directly as `python -m webapp` from the project root.
+
+STATUS: implemented.
+
+NOTES:
+- Must be run from the project root so the `webapp` package is
+  importable.
+- Default URL is http://127.0.0.1:8501.
+- A later `--server.address` argument would override the default, but
+  webapp/app.py's _require_localhost() then refuses to render.
+- Install the dependency first: `pip install -r webapp/requirements.txt`
+  (kept separate from the project's requirements.txt because the app is
+  optional).

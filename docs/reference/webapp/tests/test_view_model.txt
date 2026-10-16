@@ -1,0 +1,52 @@
+FILE: webapp/tests/test_view_model.py
+PURPOSE: Unit tests for webapp/view_model.py's pure dict -> table-data
+helpers, using real result shapes.
+
+WHAT IS TESTED:
+- classify_result(): comparison vs determinism vs unknown input.
+- Formatting: a None score is "not scored" and never 0; a None
+  equivalence flag is "not checked", distinct from False; sequence and
+  elapsed-time formatting.
+- A normal LLM run (comparison_llm.json): three-arm metrics rows with
+  equivalence labels; sequence rows paired with reasoning; the LLM score;
+  the baseline score carrying the dict's canned-reasoning-control note;
+  the exact per-pass consistency rows (state, specific_via,
+  claimed_metrics, per-metric movement incl. "not tracked").
+- Other per-pass shapes verify_explanations() can emit: non-empty
+  claimed_metrics, a result with no "state", UNKNOWN_PASS, and
+  empty/missing results.
+- A baseline_fallback run (comparison_fallback.json): detected as
+  fallback; LLM arm is "not scored" (also when an older file carries a
+  number); no LLM consistency rows; LLM arm relabelled in the metrics
+  table; baseline arm still scored and labelled.
+- Missing/partial fields: an empty dict does not crash any helper;
+  skipped-pass entries as tuples, lists, or strings.
+- A determinism file with one fallback run
+  (determinism_with_fallback.json): the fallback run is identified and
+  flagged, every run's source is shown, metric / sequence-count / meta
+  rows; a clean file flags nothing.
+
+FIXTURES (webapp/tests/fixtures/, tracked because results/*.json is
+gitignored):
+- comparison_llm.json — copy of a real
+  results/redundant_12q_comparison.json (genuine LLM run).
+- comparison_fallback.json — main.run_pipeline()'s real output on
+  input/example.qasm with main.select_passes mocked to return the
+  baseline fallback (same technique as tests/test_main_pipeline.py); LLM
+  arm score is None.
+- determinism_with_fallback.json — copy of a real
+  results/determinism_redundant_12q_20261013_175933.json, whose run 1 is
+  a baseline_fallback.
+
+DEPENDENCIES:
+- Internal: webapp/view_model.py
+- External: unittest, json, pathlib (standard library)
+
+EXECUTION:
+- python -m pytest webapp/tests -q
+
+STATUS: done — 34 test cases passing offline; no Streamlit, pipeline,
+or network access.
+
+NOTES: If main.py's result dict or the determinism JSON changes shape,
+regenerate the fixtures from a fresh run rather than editing them by hand.

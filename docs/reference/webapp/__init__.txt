@@ -1,0 +1,18 @@
+FILE: webapp/__init__.py
+PURPOSE: Package initialization for the optional web app, so that
+`python -m webapp` works and webapp/tests/ is collected as
+`webapp.tests.*` rather than clashing with the top-level `tests` package.
+
+DEPENDENCIES:
+- Internal: none
+- External: none
+
+EXPORTS:
+  - Empty package initializer (docstring only).
+
+USED BY: webapp/app.py, webapp/__main__.py, webapp/tests/.
+
+STATUS: done
+
+NOTES: The web app is optional and not part of the pipeline; nothing
+outside webapp/ imports this package.

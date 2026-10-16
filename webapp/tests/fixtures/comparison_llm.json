@@ -1,0 +1,257 @@
+{
+  "circuit_id": "redundant_12q",
+  "circuit_path": "input\\redundant_12q.qasm",
+  "features": {
+    "qubits": 12,
+    "gate_count": 138,
+    "circuit_depth": 42,
+    "two_qubit_gate_count": 26,
+    "cnot_count": 26,
+    "gate_type_histogram": {
+      "barrier": 1,
+      "cx": 26,
+      "h": 24,
+      "rx": 24,
+      "rz": 39,
+      "x": 24
+    },
+    "adjacent_inverse_pair_count": 24,
+    "consecutive_rotation_count": 40,
+    "parallelism_ratio": 3.2857,
+    "max_same_qubit_pair_block_length": 3
+  },
+  "llm_sequence": [
+    "P2",
+    "P3"
+  ],
+  "llm_reasoning": {
+    "P2": "Applied based on the measured adjacent_inverse_pair_count of 24, indicating direct evidence for inverse gate cancellation.",
+    "P3": "Applied based on the measured consecutive_rotation_count of 40, providing direct evidence for rotation gate merging."
+  },
+  "llm_source": "llm",
+  "llm_skipped_passes": [],
+  "baseline_sequence": [
+    "P1",
+    "P2",
+    "P3",
+    "P4",
+    "P5",
+    "P6"
+  ],
+  "baseline_skipped_passes": [],
+  "original_metrics": {
+    "gate_count": 137,
+    "depth": 42,
+    "cnot_count": 26
+  },
+  "llm_metrics": {
+    "gate_count": 49,
+    "depth": 34,
+    "cnot_count": 26
+  },
+  "baseline_metrics": {
+    "gate_count": 45,
+    "depth": 34,
+    "cnot_count": 22
+  },
+  "llm_equivalent_to_original": true,
+  "baseline_equivalent_to_original": true,
+  "llm_explanation_consistency": {
+    "results": {
+      "P2": {
+        "pass_id": "P2",
+        "consistent": true,
+        "state": "CONSISTENT",
+        "keyword_match_specific": true,
+        "specific_via": "both",
+        "keyword_match_generic_or_specific": true,
+        "measurable_effect": true,
+        "claimed_metrics": [],
+        "metric_results": {
+          "gate_count": true,
+          "cnot_count": false
+        },
+        "before_metrics": {
+          "gate_count": 137,
+          "depth": 42,
+          "cnot_count": 26
+        },
+        "after_metrics": {
+          "gate_count": 89,
+          "depth": 38,
+          "cnot_count": 26
+        }
+      },
+      "P3": {
+        "pass_id": "P3",
+        "consistent": true,
+        "state": "CONSISTENT",
+        "keyword_match_specific": true,
+        "specific_via": "feature_reference",
+        "keyword_match_generic_or_specific": true,
+        "measurable_effect": true,
+        "claimed_metrics": [],
+        "metric_results": {
+          "gate_count": true
+        },
+        "before_metrics": {
+          "gate_count": 89,
+          "depth": 38,
+          "cnot_count": 26
+        },
+        "after_metrics": {
+          "gate_count": 49,
+          "depth": 34,
+          "cnot_count": 26
+        }
+      }
+    },
+    "score": 1.0
+  },
+  "baseline_explanation_consistency": {
+    "results": {
+      "P1": {
+        "pass_id": "P1",
+        "consistent": false,
+        "state": "UNEXPLAINED_EFFECT",
+        "keyword_match_specific": false,
+        "specific_via": null,
+        "keyword_match_generic_or_specific": true,
+        "measurable_effect": true,
+        "claimed_metrics": [],
+        "metric_results": {
+          "gate_count": true
+        },
+        "before_metrics": {
+          "gate_count": 137,
+          "depth": 42,
+          "cnot_count": 26
+        },
+        "after_metrics": {
+          "gate_count": 133,
+          "depth": 41,
+          "cnot_count": 26
+        }
+      },
+      "P2": {
+        "pass_id": "P2",
+        "consistent": false,
+        "state": "UNEXPLAINED_EFFECT",
+        "keyword_match_specific": false,
+        "specific_via": null,
+        "keyword_match_generic_or_specific": true,
+        "measurable_effect": true,
+        "claimed_metrics": [],
+        "metric_results": {
+          "gate_count": true,
+          "cnot_count": false
+        },
+        "before_metrics": {
+          "gate_count": 133,
+          "depth": 41,
+          "cnot_count": 26
+        },
+        "after_metrics": {
+          "gate_count": 85,
+          "depth": 37,
+          "cnot_count": 26
+        }
+      },
+      "P3": {
+        "pass_id": "P3",
+        "consistent": false,
+        "state": "UNEXPLAINED_EFFECT",
+        "keyword_match_specific": false,
+        "specific_via": null,
+        "keyword_match_generic_or_specific": true,
+        "measurable_effect": true,
+        "claimed_metrics": [],
+        "metric_results": {
+          "gate_count": true
+        },
+        "before_metrics": {
+          "gate_count": 85,
+          "depth": 37,
+          "cnot_count": 26
+        },
+        "after_metrics": {
+          "gate_count": 49,
+          "depth": 34,
+          "cnot_count": 26
+        }
+      },
+      "P4": {
+        "pass_id": "P4",
+        "consistent": false,
+        "state": "UNEXPLAINED_EFFECT",
+        "keyword_match_specific": false,
+        "specific_via": null,
+        "keyword_match_generic_or_specific": true,
+        "measurable_effect": true,
+        "claimed_metrics": [],
+        "metric_results": {
+          "gate_count": true,
+          "depth": false
+        },
+        "before_metrics": {
+          "gate_count": 49,
+          "depth": 34,
+          "cnot_count": 26
+        },
+        "after_metrics": {
+          "gate_count": 45,
+          "depth": 34,
+          "cnot_count": 22
+        }
+      },
+      "P5": {
+        "pass_id": "P5",
+        "consistent": false,
+        "state": "CONTRADICTED",
+        "keyword_match_specific": false,
+        "specific_via": null,
+        "keyword_match_generic_or_specific": true,
+        "measurable_effect": false,
+        "claimed_metrics": [],
+        "metric_results": {
+          "depth": false
+        },
+        "before_metrics": {
+          "gate_count": 45,
+          "depth": 34,
+          "cnot_count": 22
+        },
+        "after_metrics": {
+          "gate_count": 45,
+          "depth": 34,
+          "cnot_count": 22
+        }
+      },
+      "P6": {
+        "pass_id": "P6",
+        "consistent": false,
+        "state": "CONTRADICTED",
+        "keyword_match_specific": false,
+        "specific_via": null,
+        "keyword_match_generic_or_specific": true,
+        "measurable_effect": false,
+        "claimed_metrics": [],
+        "metric_results": {
+          "gate_count": false
+        },
+        "before_metrics": {
+          "gate_count": 45,
+          "depth": 34,
+          "cnot_count": 22
+        },
+        "after_metrics": {
+          "gate_count": 45,
+          "depth": 34,
+          "cnot_count": 22
+        }
+      }
+    },
+    "score": 0.0,
+    "note": "canned-reasoning control: BASELINE_REASONING text names each pass directly, so keyword-match credit is close to automatic -- not a fair comparison to the LLM arm's free-text reasoning."
+  }
+}

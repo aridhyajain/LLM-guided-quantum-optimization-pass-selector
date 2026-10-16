@@ -1,0 +1,27 @@
+FILE: webapp/tests/test_runner.py
+PURPOSE: Unit tests for webapp/runner.py's single-slot background runner.
+
+WHAT IS TESTED:
+- snapshot() is None before anything has run.
+- A successful run stores the returned dict, the circuit file name, and
+  an elapsed time.
+- A second start() while a run is in progress is refused and the run
+  function is called exactly once (the double-click guard).
+- A new run can start once the previous one has finished.
+- A raising run function is reported as status "error" with
+  "ExceptionType: message" and frees the slot.
+- snapshot() returns a copy; mutating it does not change the runner.
+
+DEPENDENCIES:
+- Internal: webapp/runner.py
+- External: unittest, threading, time (standard library)
+
+EXECUTION:
+- python -m pytest webapp/tests -q
+
+STATUS: done — 6 test cases passing offline.
+
+NOTES: The run function is always a fake; main.run_pipeline is never
+called, so there are no Gemini calls. Threads are coordinated with
+threading.Event rather than sleeps, apart from a short polling loop with
+a 5 s timeout.

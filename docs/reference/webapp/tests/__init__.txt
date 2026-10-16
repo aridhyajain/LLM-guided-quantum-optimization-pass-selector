@@ -1,0 +1,16 @@
+FILE: webapp/tests/__init__.py
+PURPOSE: Package initialization for the web app's test discovery.
+
+DEPENDENCIES:
+- Internal: none
+- External: none
+
+EXPORTS:
+  - Empty package initializer.
+
+STATUS: done
+
+NOTES: Together with webapp/__init__.py this makes pytest import these
+tests as `webapp.tests.*`, so they do not collide with the existing
+top-level `tests` package. `python -m pytest tests/ -q` does not collect
+them; run them with `python -m pytest webapp/tests -q`.

@@ -1,0 +1,53 @@
+FILE: webapp/runner.py
+PURPOSE: Single-slot background runner for the web app's Run tab. Runs
+one long call (main.run_pipeline, 30 s to 2.5 min) on a worker thread so
+the Streamlit script is never blocked, and refuses to start a second run
+while one is active (the double-click guard).
+
+DEPENDENCIES:
+- Internal: none (the function to run is injected)
+- External: `threading`, `time`, `pathlib` (stdlib). No Streamlit.
+
+CLASSES:
+  PipelineRunner(run_fn)
+    - Input: `run_fn` — callable taking one argument (the QASM path) and
+      returning the result dict. webapp/app.py passes a wrapper around
+      main.run_pipeline(path, save=False); tests pass a fake.
+
+    start(qasm_path) -> bool
+      - If no run is active, records a new job and starts a daemon
+        thread that calls run_fn(qasm_path); returns True. If a run is
+        already active, starts nothing and returns False. The check and
+        the slot update happen under one lock, so two near-simultaneous
+        calls cannot both start a run.
+      - Input: `qasm_path` — str or Path
+      - Side effects: starts a thread; replaces the previous job
+
+    snapshot() -> dict | None
+      - Returns None before the first run; otherwise a copy of the
+        latest job with keys: circuit (file name), status ("running" |
+        "done" | "error"), result (run_fn's return value when done, else
+        None), error ("ExceptionType: message" when failed, else None),
+        started / finished (time.monotonic() values), elapsed_seconds
+        (so far while running, total once finished).
+
+    _work(job, qasm_path) / _finish(job, status, result, error)
+      - Internal. _work runs run_fn and records the outcome; any
+        Exception becomes status "error". A `finally` marks the job
+        "error" ("run aborted") if a BaseException skipped both
+        branches, so the slot can never stay "running" forever.
+
+    Errors: start() and snapshot() do not raise; run_fn's exceptions are
+    captured into the job rather than propagated.
+
+USED BY: webapp/app.py (one instance per server process via
+st.cache_resource); tested by webapp/tests/test_runner.py.
+
+STATUS: implemented.
+
+NOTES:
+- One slot only: starting a new run discards the previous result.
+- A run cannot be cancelled; the thread is a daemon, so stopping the
+  server (Ctrl+C) abandons an in-flight run.
+- run_fn's stdout (run_pipeline prints a summary) is left alone and goes
+  to the server's terminal.

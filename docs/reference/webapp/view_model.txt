@@ -1,0 +1,122 @@
+FILE: webapp/view_model.py
+PURPOSE: Pure dict -> table-data helpers for the web app's results view.
+Reshapes main.run_pipeline()'s result dict (same shape as a saved
+results/*_comparison.json) or a results/determinism_*.json dict into
+plain rows (lists of dicts) and labels. No Streamlit import, no file or
+network access, and no pipeline, scoring, or metric logic — every value
+is read out of the input dict and only relabelled.
+
+DEPENDENCIES:
+- Internal: none
+- External: `json` (stdlib), only to decode the JSON-encoded keys of a
+  determinism file's unique_sequence_counts
+
+MODULE CONSTANTS:
+  METRIC_KEYS — ("gate_count", "depth", "cnot_count"), the keys of
+    evaluation.metrics.circuit_metrics()'s dict, in display order.
+  FALLBACK_SOURCE — "baseline_fallback".
+  NOT_SCORED — "not scored", the label used wherever a score is None.
+
+FUNCTIONS:
+  classify_result(data) -> str
+    - Returns "determinism" if data["experiment"] == "determinism";
+      "comparison" if the dict has both "llm_source" and
+      "original_metrics"; otherwise "unknown" (also for non-dicts).
+
+  is_fallback(result) -> bool
+    - True when result["llm_source"] == "baseline_fallback".
+
+  format_score(score) -> str
+    - None -> "not scored"; a number -> two decimals (e.g. "1.00").
+      None is never rendered as 0.
+
+  format_sequence(sequence) -> str
+    - ["P2", "P3"] -> "P2 -> P3"; empty or None -> "(empty)".
+
+  format_elapsed(seconds) -> str
+    - 42.9 -> "42 s"; 65 -> "1 min 05 s".
+
+  equivalence_label(flag) -> str
+    - True -> "equivalent", False -> "NOT equivalent", None -> "not
+      checked" (main._safe_equivalence() returns None when the check
+      could not run, which is not the same as a failed check).
+
+  metrics_rows(result) -> list[dict]
+    - Three rows (original, LLM sequence, fixed baseline), each with
+      keys arm, gate_count, depth, cnot_count, equivalent_to_original.
+      The LLM arm is labelled "LLM sequence (baseline fallback)" on a
+      fallback run; the original row's equivalence cell is "(reference)".
+      Missing metrics become None.
+
+  sequence_rows(sequence, reasoning=None) -> list[dict]
+    - One row per pass: step (1-based), pass, reasoning ("" if absent).
+    - Input: `sequence` — list of pass IDs; `reasoning` — dict of pass
+      ID -> text
+
+  skipped_rows(skipped) -> list[dict]
+    - Rows {pass, error} for a *_skipped_passes list. Accepts
+      (pass_id, message) tuples (live run), two-item lists (saved JSON),
+      or bare strings.
+
+  _metric_movement(metric, pass_result) -> str
+    - "not tracked" if the metric is not in that pass's metric_results;
+      otherwise "decreased" (True) or "no decrease" (False), followed by
+      "(before -> after)" from before_metrics/after_metrics when both
+      are present. "no decrease" is deliberate: metric_results is False
+      for an unchanged AND for an increased metric.
+
+  consistency_rows(explanation_consistency) -> list[dict]
+    - One row per pass in the arm's "results": pass, state,
+      specific_via ("none" when null), claimed_metrics (comma-joined, or
+      "none"), and one column per METRIC_KEYS entry from
+      _metric_movement(). A "reason" column is added only when at least
+      one pass result carries one (UNKNOWN_PASS, or the "No execution
+      state found" result, which has no "state" and shows "(none)").
+    - Input: an *_explanation_consistency dict ({"results": {...},
+      "score": ...}); None or {} gives []
+
+  llm_score_summary(result) -> dict
+    - {"scored": bool, "label": str, "reason": str}. Unscored (label
+      "not scored", reason copied from the dict) whenever the run is a
+      baseline fallback OR the score is None; otherwise the formatted
+      score.
+
+  baseline_score_summary(result) -> dict
+    - {"label": formatted score, "note": the dict's own
+      canned-reasoning-control note, "" if absent}.
+
+  determinism_meta_rows(data) -> list[dict]
+    - {field, value} rows for circuit_id, model, temperature, timestamp.
+
+  determinism_metric_rows(data) -> list[dict]
+    - {metric, value} rows for number_of_runs,
+      number_of_unique_sequences, most_common_sequence,
+      exact_match_rate. Values are strings.
+
+  determinism_sequence_count_rows(data) -> list[dict]
+    - {sequence, runs} rows from metrics.unique_sequence_counts, whose
+      keys are JSON-encoded lists.
+
+  determinism_run_rows(data) -> list[dict]
+    - One row per run: run, sequence, source, attempts, flag. `flag` is
+      "FALLBACK - not an LLM result" when source is "baseline_fallback",
+      else "".
+
+  fallback_run_indexes(data) -> list[int]
+    - run_index of every run whose source is "baseline_fallback".
+
+  Errors: none of these raise on missing keys; they fall back to None,
+  "" or [] so a partial or older file still renders.
+
+USED BY: webapp/app.py; tested by webapp/tests/test_view_model.py.
+
+STATUS: implemented.
+
+NOTES:
+- Only fields that exist in run_pipeline()'s dict and the determinism
+  JSON are used. Pass names are not shown because they are not in those
+  dicts, and no derived numbers (deltas, percentages, counts) are
+  computed here.
+- If a field is added to or renamed in main.py or
+  evaluation/explanation_consistency.py, update this file and refresh
+  the fixtures under webapp/tests/fixtures/.
