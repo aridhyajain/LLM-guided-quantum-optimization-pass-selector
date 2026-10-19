@@ -21,6 +21,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from webapp import style
 from webapp import view_model as vm
 from webapp.runner import PipelineRunner
 
@@ -268,6 +269,7 @@ def render_history_tab():
 def main():
     st.set_page_config(page_title="Quantum pass selector", layout="wide")
     _require_localhost()
+    style.apply()
 
     st.title("LLM-guided quantum pass selector")
     st.caption("Local viewer over main.run_pipeline() - optional, not part of the pipeline.")

@@ -23,6 +23,16 @@ def main():
         "127.0.0.1",
         "--browser.gatherUsageStats",
         "false",
+        "--theme.base",
+        "light",
+        "--theme.primaryColor",
+        "#1F5F8B",
+        "--theme.backgroundColor",
+        "#F6F7F5",
+        "--theme.secondaryBackgroundColor",
+        "#ECEFEC",
+        "--theme.textColor",
+        "#16212B",
         *sys.argv[1:],
     ]
     sys.exit(cli.main())
